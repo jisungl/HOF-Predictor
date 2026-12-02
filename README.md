@@ -120,9 +120,12 @@ After both stages, we verified that there is one row per quarterback (206 total)
 
 ## X. AI Disclosure
 - `scraping/scrape_pfr.js`
-The web scraper was generated with AI. The code was syntax-checked. Every season from 1970 to 2025 returned both a regular season and playoff table, so no seasons were skipped. No player whose first season was before 1970 remained in the output, and all 14 HOF QBs who debuted on or after 1970 remained in the output. We spot checked various quarterbacks in the output against their official stats to verify. 
+
+    The web scraper was generated with AI. The code was syntax-checked. Every season from 1970 to 2025 returned both a regular season and playoff table, so no seasons were skipped. No player whose first season was before 1970 remained in the output, and all 14 HOF QBs who debuted on or after 1970 remained in the output. We spot checked various quarterbacks in the output against their official stats to verify. 
 - `cleaning/pre/pre_merge_cleaning.ipynb`
-We used AI to generate code for handling mid-season team changing QBs and award text parsing to split awards into different columns. We verified that each quarterback only appears once in each season and spot checked various QBs' awards.
+
+    We used AI to generate code for handling mid-season team changing QBs and award text parsing to split awards into different columns. We verified that each quarterback only appears once in each season and spot checked various QBs' awards.
 - `cleaning/post/post_merge_cleaning.ipynb`
--We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
+
+    We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
 
