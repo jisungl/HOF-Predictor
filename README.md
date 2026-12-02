@@ -1,0 +1,128 @@
+## 1. Problem Selection
+
+The Pro Football Hall of Fame is the highest individual honor in American Football. Acceptance depends on a selection committee, and because it 
+is subjective, it is a highly debated topic in football. The media and fans argue year by year over whether someone's career is worthy of the Hall of Fame.
+We claim that this decision is largely dependent on data. Using a quarterback's statistics and accolades, we aim to predict with binary classification 
+how likely he is to be inducted. Given that Quarterback is the position with the most complete statistics and the most attention, we found this a natural
+place to start. 
+
+Modeling this tells us not only what the committee has valued historically (regular-season production, playoff success, individual honors)
+in retired quarterback careers, but also how active or not-yet-eligible careers of quarterbacks like Patrick Mahomes or Joe Burrow compare with the
+historic greats. We chose this problem because we are interested in football, and because the outcome is well-defined and publicly recorded. 
+
+
+## 2. Dataset Summary
+
+All of our data comes from Pro Football Reference (PFR, pro-football-reference.com), a library of Sports Reference. It is the industry standard source for public historical NFL statistics, widely used by many media analysts, researchers, and journalists.
+
+We first worked with a Kaggle dataset of NFL game logs, but checking against HOF Quarterbacks and the following results of its model, we decided that the dataset was too incomplete;  it only went up to the 2016 season, and several relevant HOF quarterbacks like Joe Montana and Terry Bradshaw were missing. 
+
+Since PFR lists passing and rushing stats year by year, separating regular seasons and post seasons, we needed to combine over 200 unique CSVs for our desired dataset. For effiency, we collected data by producing a JavaScript web scraper. PFR uses bot protection, so the standard Python requests were blocked. The scraper produced six raw datasets (stored in data/raw):
+
+1. regular_season_passing.csv: regular season passing stats per player, per season with games played, starts, record, completions, attempts, yards, touchdowns, interceptions, passer rating, sacks, and season awards
+2. playoff_passing.csv: the same passing stats for the playoff games.
+3. regular_season_rushing.csv: regular season rushing stats per player, per season, with rushing attempts, rushing yards, rushing touchdowns, and fumbles
+4. playoff_rushing.csv: the same rushing stats for playoff games
+4. sb_qbs.csv: the starting quarterback's stats for each team in every Super Bowl from the 1970 season to 2025 season.
+5. all_hof_players.csv: every member of the Pro Football HOF with position, induction year, Pro Bowls, and first-team All-Pro selections.
+
+These datasets also contain each player's unique PFR player ID, which lets us join records for the same player without relying on duplicate names. We limited players to quarterbacks who debuted in 1970 or later, since 1970 is the first season after the NFL-AFL merger, and players from before this era have drastically different stats, and therefore different standards for being inducted. The scraper itself scrapes data since the 1960s, only to detect quarterbacks who have an earlier debut than 1970 and remove them, even if they have valid career stats past the 1970. And although the playoff_passing.csv contains all required superbowl passing and rushing stats, sb_qbs is still required for the purpose of ensuring we correctly identified quarterbacks who appeared in/won a Superbowl: Playoff win-loss cannot reliably tell us who reaches or wins a Superbowl, since a Super Bowl loser and a conference championship loser can both be 2-1. And in some years,a team used more than one starting QB in the playoffs, so a QB (like Bob Griese) can be just 1-0 and still have won a Superbowl.
+
+## 3. Data Preparation
+We split the cleaning into two stages. 
+
+#### Pre (cleaning/pre/pre_merge_cleaning.ipynb)
+Before merging the per-player-per-year datasets into one career row per quarterback, we filtered to quarterbacks first. PFR's passing table contains all players who threw a pass, which includes other positions like runningbacks and wide receivers who don't predominantly throw the ball. We define a QB as anyone who was listed at QB in at least one season. We could not filter by row, since some players like Danny White was listed as a punter some years of his career, while still being the active quarterback for all of them. Filtering by rows would remove those seasons from his career.
+
+When a player changes teams mid season, PFR lists one row per team, plus another combined row labeled 2TM or 3TM. Keeping all of them would double count those seasons, so we only kept the combined row, since it correctly holds his full season totals, and we verified that there is only one row per player per season in every file.
+
+PFR keeps records as "W-L-T" (e.g. 10-6-1). We split these into separate wins, losses, and ties columns for the regular season, and wins and losses for the playoffs. Seasons where the QB has starts but no recorded record were left missing so they would not distort win percentage.
+
+PFR keeps all awards in one column as one text field separated by commas. We spllit these into 0/1 column per award: Pro Bowl, first-team All-Pro, second-team All-Pro, MVP Winner, MVP 2nd place, MVP 3rd place, Offensive Player of the Year, and Superbowl MVP (in the playoff data).
+
+#### Post (cleaning/post/post_merge_cleaning.ipynb)
+
+Season-level counting stats (games played, starts, wins, losses, completions, attempts, yards, touchdowns, interceptions, sacks, rushing yards, rushing touchdowns, and award counts) were summed into career totals per QB, keeping regular season and playoff stats separate, then joined with Super Bowl and Hall of Fame data using player ID for the HOF and Super Bowl win/appearance columns.
+
+We recalculated rate statistics. Values like season passer ratings and completion percentages cannot be averaged into a career rating, since seasons with different stats would be weight the same. We recalculated career passer rating from career totals using the official NFL formula and completion percentage, yards per attempt, TD/INT ratio, and touchdowns/interceptions/yards per game. Win percentage counts ties as half a win. For the TD/INT ratio, QBs with >0 TDs but zero INTs get TD - INT = TD as their ratio instead of an undefined number.
+
+QBs with no playoff games get 0 for playoff counts (wins, Superbowl appearances, etc), but their playoff rate stats (playoff passter rating, playoff win %) are left missing since filling them in with 0 would imply extremely poor playoff performance.
+
+We created a debut decade to group players roughly by their era. This is important in analysis to account for how passing numbers have risen over time as the sport evolves. Playoff tier summarizes postseason success into four generalized levels of no playoffs, made playoffs, won 1+ playoff game, and won a superbowl.
+
+Players become eligible for the HOF five year after retiring. We define hof_eligible as 1 if a quarterback's last season was 2020 or earlier and active as 1 if he played in 2025 (last season). These cannot be model inputs. Eligibility decides which players the models trains on (eligible), and which players it tests/predicts on (non-eligible). Otherwise, a model would learn that a career like Tom Brady should not enter the HOF, which should not happen.
+
+After these filters, we had 701 QBs. Most of them are backups with only a few starts/games played. To limit the effect of these QBs on the model, we required at least 32 regular-season starts, which is around two full seasons as a starter. The cutoff obviously removes no HOF players and keeps the younger current starters like CJ Stroud and Brock Purdy who would be dropped by a higher cutoff.
+
+After both stages, we verified that there is one row per quarterback (206 total) with the following 59 columns:  
+  - `name`: Player's name
+- `player_id`: PFFs unique player ID
+- `reg_wins`: Regular-season wins as a starting QB
+- `reg_losses`: Regular-season losses as a starting QB
+- `reg_ties`: Regular-season ties as a starting QB
+- `reg_win_pct`: Regular-season win percentage as a starter: (W + 0.5×T) / (W + L + T)
+- `po_wins`: Playoff wins as a starting QB
+- `po_losses`: Playoff losses as a starting QB
+- `po_win_pct`: Playoff win percentage as a starter
+- `sb_wins`: Super Bowls won as the starting QB
+- `sb_appearances`: Super Bowls played in as the starting QB
+- `reg_pass_rtg`: Career regular-season passer rating
+- `reg_cmp`: Career regular-season pass completions
+- `reg_att`: Career regular-season pass attempts
+- `reg_cmp_pct`: Career regular-season completion percentage
+- `reg_td`: Career regular-season passing touchdowns
+- `reg_int`: Career regular-season interceptions thrown
+- `reg_td_int_ratio`: Regular-season touchdowns divided by interceptions
+- `reg_yds`: Career regular-season passing yards
+- `reg_td_per_g`: Regular-season passing touchdowns per regular-season game played
+- `reg_int_per_g`: Regular-season interceptions per regular-season game played
+- `reg_yds_per_g`: Regular-season passing yards per regular-season game played
+- `reg_yds_per_att`: Regular-season passing yards per pass attempt
+- `reg_rush_yds`: Career regular-season rushing yards
+- `reg_rush_td`: Career regular-season rushing touchdowns
+- `po_pass_rtg`: Career playoff passer rating, recalculated from career playoff totals
+- `po_cmp`: Career playoff pass completions
+- `po_att`: Career playoff pass attempts
+- `po_cmp_pct`: Career playoff completion percentage
+- `po_td`: Career playoff passing touchdowns
+- `po_int`: Career playoff interceptions thrown
+- `po_td_int_ratio`: Playoff touchdowns divided by interceptions
+- `po_yds`: Career playoff passing yards
+- `po_td_per_g`: Playoff passing touchdowns per playoff game played
+- `po_int_per_g`: Playoff interceptions per playoff game played
+- `po_yds_per_g`: Playoff passing yards per playoff game played
+- `po_yds_per_att`: Playoff passing yards per pass attempt
+- `po_rush_yds`: Career playoff rushing yards
+- `po_rush_td`: Career playoff rushing touchdowns
+- `games_played`: Total games played, regular season + playoffs
+- `reg_starts`: Regular-season games started
+- `seasons_played`: Number of distinct seasons in which he threw at least one pass
+- `first_season`: First season with a pass attempt
+- `last_season`: Most recent season with a pass attempt (up to 2025)
+- `debut_era`: Decade of his first season (1970s, 1980s, 1990s, 2000s, 2010s, 2020s)
+- `playoff_tier`: Highest level of postseason success: No playoffs, Made playoffs, Won playoff game, or Won Super Bowl
+- `sacks`: Times sacked, regular season + playoffs
+- `fumbles`: Fumbles, regular season + playoffs
+- `ap_mvp_1st`: Number of AP MVP awards won
+- `ap_mvp_2nd`: Number of 2nd-place finishes in AP MVP voting
+- `ap_mvp_3rd`: Number of 3rd-place finishes in AP MVP voting
+- `all_pro_1st`: Number of first-team AP All-Pro selections
+- `all_pro_2nd`: Number of second-team AP All-Pro selections
+- `ap_opoy`: Number of AP Offensive Player of the Year awards won
+- `pro_bowl`: Number of Pro Bowl selections
+- `sb_mvp`: Number of Super Bowl MVP awards
+- `active`: Actively Playing
+- `hof_eligible`: Eligiblity for HOF
+- `hof`: 1 if inducted into the Pro Football Hall of Fame, 0 otherwise
+
+
+
+
+## X. AI Disclosure
+- `scraping/scrape_pfr.js`
+The web scraper was generated with AI. The code was syntax-checked. Every season from 1970 to 2025 returned both a regular season and playoff table, so no seasons were skipped. No player whose first season was before 1970 remained in the output, and all 14 HOF QBs who debuted on or after 1970 remained in the output. We spot checked various quarterbacks in the output against their official stats to verify. 
+- `cleaning/pre/pre_merge_cleaning.ipynb`
+We used AI to generate code for handling mid-season team changing QBs and award text parsing to split awards into different columns. We verified that each quarterback only appears once in each season and spot checked various QBs' awards.
+- `cleaning/post/post_merge_cleaning.ipynb`
+-We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
+
