@@ -1,4 +1,7 @@
-// Scrape passing, rushing, and Hall of Fame data from Pro-Football-Reference.com. these are saved to ../data/raw/
+// Scrape passing, rushing, and Hall of Fame data from Pro-Football-Reference.com. these are saved to ../data/raw/. 
+// Access by:
+// 1. Open https://www.pro-football-reference.com/years/2024/passing.htm in Chrome.
+// Open DevTools (F12) > Console, paste this file and press Enter (~15 min).
 
 
 const CONFIG = {
