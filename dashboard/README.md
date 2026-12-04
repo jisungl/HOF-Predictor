@@ -1,14 +1,18 @@
 # QB Hall of Fame Dashboard
 
 An interactive Plotly Dash app built on `data/post/qb_careers.csv` (one row per QB career).
+It reproduces the team's two models from the `models/` notebooks.
 
-| Tab | What it does |
+| Tab | What it shows |
 |---|---|
-| **1 · Explore Data** | Filter by debut era, playoff tier, and HOF status. Scatter any two stats, compare a stat between Hall of Famers and everyone else, see the top 10 for any stat and a correlation matrix, and browse a sortable, filterable table. |
-| **2 · Logistic Regression** | Choose features, the regularization strength C, the class weighting, and the decision threshold. The model trains on HOF-eligible QBs and reports 5-fold cross-validated ROC AUC, accuracy, precision, recall, and F1, with a ROC curve, a confusion matrix, and coefficients. It then scores QBs who are not yet eligible. |
-| **3 · Clustering** | K-Means (k = 2–8) on the stats you choose, shown in PCA space, with an elbow plot and silhouette score, a z-score profile of each cluster, the HOF rate per cluster, and the members of each cluster. |
+| **Explore Data & Clustering** | Filter by debut era, playoff tier, archetype, and HOF status. Plot any two stats against each other (Hall of Famers are ringed), see one stat's distribution by group, a top 10 for any stat, a correlation matrix, and the full data table. The **QB archetypes** section shows the K-means model from `clustering.ipynb` (k = 4, 8 features): the plots used to choose K, each cluster's profile, the HOF rate per archetype, cross-tabs by era, playoff tier, and status, and a member list for each archetype. |
+| **Logistic Regression** | The model from `logistic_model.ipynb`: 49 standardized features, trained on HOF-eligible QBs. It shows the baseline, 5-fold cross-validated metrics with an adjustable threshold, a confusion matrix, a ROC curve, test results on QBs who aren't eligible yet (scored against the team's list of likely future Hall of Famers), coefficients, and a player lookup. |
+
+The model code is in `qb_models.py`. The layout and callbacks are in `app.py`.
 
 ## Run locally
+
+From the repo root:
 
 ```bash
 pip install -r dashboard/requirements.txt
@@ -26,4 +30,4 @@ You can deploy straight from this GitHub repo on a free host such as [Render](ht
 - **Build command:** `pip install -r requirements.txt`
 - **Start command:** `gunicorn app:server`
 
-The app reads the CSV at `../data/post/qb_careers.csv`, relative to `app.py`, so deploy the whole repo.
+The app reads `../data/post/qb_careers.csv`, relative to `app.py`, so deploy the whole repo.
