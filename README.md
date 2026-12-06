@@ -148,7 +148,8 @@ All ten of the HOF eligible QBs in the elite cluster are Hall of Famers, while n
 
 The overall silhouette of about 0.24 shows that there are real groupings, but also some overlap, which makes sense considering careers are on a spectrum. Short-term starters are the most clearly separated, while the starters and dual-threats contained more borderline players. 
 
-As a check, we also ran a Ward hierarchical clustering, 
+As a check, we also ran a Ward hierarchical clustering, which agreed with K-means on 81% of QBs and produced a nearly identical Elite group. We kept k-means as the main focus  since the clusters were more balanced and easier to interpret.
+
 
 ## 7. AI Disclosure
 - `scraping/scrape_pfr.js`
@@ -163,3 +164,4 @@ As a check, we also ran a Ward hierarchical clustering,
 
     We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
 
+- models/clustering
