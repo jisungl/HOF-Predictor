@@ -527,52 +527,54 @@ def arch_card(a):
     ])
 
 
-ARCH_MEAN_Z = CLUSTER_Z.groupby(df["archetype"]).mean().reindex(ARCHS)
-LONG = {"reg_starts": "Starts", "reg_win_pct": "Win %", "reg_pass_rtg": "Passer rating",
-        "reg_yds_per_g": "Yards per game", "rush_yds_per_start": "Rush yards per start",
-        "pro_bowl": "Pro Bowls", "po_wins": "Playoff wins", "sb_appearances": "Super Bowl trips"}
+SEASONS = np.arange(FIRST, LAST + 1)
+ACTIVE = pd.DataFrame({a: [int(((df["archetype"] == a) & (df["first_season"] <= y) & (df["last_season"] >= y)).sum())
+                           for y in SEASONS] for a in ARCHS}, index=SEASONS)
+STREAM_ORDER = ["Short-term starter", "Starter", "Elite", "Dual threat"]   # bottom to top; Elite in the middle
 
 
-def spread_fig():
-    """One row per clustering stat, in SDs from the average QB: every QB as a faint dot, the four
-    archetype averages as large dots, and a band from the lowest to the highest average. Rows are
-    sorted by that spread, so the stats that split the archetypes most are on top."""
-    feats = list((ARCH_MEAN_Z.max() - ARCH_MEAN_Z.min()).sort_values(ascending=False).index)
-    rows = {c: len(feats) - 1 - i for i, c in enumerate(feats)}
-    rng = np.random.default_rng(5)
+def stream_fig():
+    """Share of active quarterbacks in each archetype, season by season, stacked to 100%."""
+    start = 1972                                   # before this, fewer than 12 QBs in the data were active
+    cnt = ACTIVE.rolling(3, center=True, min_periods=1).mean().loc[start:]
+    share = cnt.div(cnt.sum(axis=1), axis=0)
+    raw = ACTIVE.loc[start:]
+    yrs = share.index.to_numpy()
     fig = go.Figure()
-    fig.add_vline(x=0, line=dict(color=t.OAT_SOFT, width=1.2, dash="dot"))
-    fig.add_annotation(x=0, y=len(feats) - 0.35, text="average QB", showarrow=False, yanchor="bottom",
-                       font=dict(color=t.OAT_SOFT, size=12))
-    xs, ys, txt = [], [], []
-    for c in feats:
-        z = CLUSTER_Z[c].clip(-2.6, 3.6)
-        xs += list(z); ys += list(rows[c] + rng.uniform(-0.2, 0.2, len(z)))
-        txt += [f"{n}: {stat_text(c, v)}" for n, v in zip(df["name"], df[c])]
-    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers", showlegend=False, text=txt,
-                             marker=dict(size=5, color=t.rgba("#F1EEDB", 0.22), line=dict(width=0)),
-                             hovertemplate="%{text}<extra></extra>"))
-    for c in feats:
-        lo, hi = ARCH_MEAN_Z[c].min(), ARCH_MEAN_Z[c].max()
-        fig.add_shape(type="line", x0=lo, x1=hi, y0=rows[c], y1=rows[c], layer="below",
-                      line=dict(color=t.rgba("#F1EEDB", 0.32), width=10))
-    for a in ARCHS:
+    lower = pd.Series(0.0, index=share.index)
+    for a in STREAM_ORDER:
+        upper = lower + share[a]
         color = t.ARCHETYPE_COLORS_DARK[a]
-        x = [ARCH_MEAN_Z.loc[a, c] for c in feats]
-        y = [rows[c] for c in feats]
-        fig.add_trace(go.Scatter(x=x, y=y, mode="markers", hoverinfo="skip", showlegend=False,
-                                 marker=dict(size=30, color=t.rgba(color, 0.22), line=dict(width=0))))
+        fig.add_trace(go.Scatter(x=yrs, y=lower, mode="lines", hoverinfo="skip", showlegend=False,
+                                 line=dict(width=0, shape="spline", smoothing=0.8)))
         fig.add_trace(go.Scatter(
-            x=x, y=y, mode="markers", name=a,
-            marker=dict(size=15, color=color, line=dict(width=2.5, color=t.BLUE)),
-            customdata=np.stack([[LONG[c] for c in feats], [stat_text(c, ARCH_RAW.loc[a, c]) for c in feats]], axis=-1),
-            hovertemplate=f"<b>{a}</b> · " + "%{customdata[0]}<br>average %{customdata[1]} (%{x:+.2f} SD)<extra></extra>"))
-    t.base(fig, height=500, legend=True, dark=True)
-    fig.update_layout(margin=dict(t=8), legend=dict(y=1.0, font=dict(color=t.OAT, size=13)))
-    fig.update_xaxes(range=[-2.7, 3.7], tickvals=[-2, -1, 0, 1, 2, 3],
-                     ticktext=["−2 SD", "−1", "0", "+1", "+2", "+3 SD"], gridcolor=t.OAT_GRID, zeroline=False)
-    fig.update_yaxes(tickvals=[rows[c] for c in feats], ticktext=[LONG[c] for c in feats], range=[-0.6, len(feats) + 0.1],
-                     showgrid=True, gridcolor="rgba(241,238,219,0.07)", tickfont=dict(color=t.OAT, size=13))
+            x=yrs, y=upper, mode="lines", name=a, fill="tonexty", fillcolor=color,
+            line=dict(width=2.2, color=t.BLUE, shape="spline", smoothing=0.8),
+            customdata=np.stack([share[a], raw[a]], axis=-1),
+            hovertemplate=a + ": %{customdata[0]:.0%} (%{customdata[1]} QBs)<extra></extra>"))
+        # name each band where it is widest, away from the edges
+        mid = share[a].loc[start + 4:LAST - 6]
+        x = int(mid.idxmax())
+        if mid.max() >= 0.06:
+            fig.add_annotation(x=x, y=float(lower[x] + share[a][x] / 2), showarrow=False,
+                               text=f"<b>{a.upper()}</b>", font=dict(color=t.BLUE_DEEP, size=16, family=t.DISPLAY_FONT))
+        # final share at the right edge
+        fig.add_annotation(x=yrs[-1], y=float(lower.iloc[-1] + share[a].iloc[-1] / 2), xanchor="left", xshift=8,
+                           showarrow=False, text=f"<b>{share[a].iloc[-1]:.0%}</b>",
+                           font=dict(color=color, size=17, family=t.DISPLAY_FONT))
+        lower = upper
+    for yv in (0.25, 0.5, 0.75):                    # faint guides drawn over the bands
+        fig.add_shape(type="line", xref="paper", x0=0, x1=1, y0=yv, y1=yv, layer="above",
+                      line=dict(color="rgba(0,63,122,0.28)", width=1, dash="dot"))
+    for yr in range(1980, LAST + 1, 10):
+        fig.add_shape(type="line", x0=yr, x1=yr, yref="paper", y0=0, y1=1, layer="above",
+                      line=dict(color="rgba(0,63,122,0.22)", width=1))
+    t.base(fig, height=480, legend=False, dark=True)
+    fig.update_layout(hovermode="x unified", margin=dict(t=6, r=44), hoverlabel=dict(bgcolor=t.OAT, font=dict(color=t.INK)))
+    fig.update_xaxes(range=[start, LAST], dtick=10, tick0=1980, showgrid=False, showspikes=False,
+                     tickfont=dict(color=t.OAT, size=12.5))
+    fig.update_yaxes(range=[0, 1], tickvals=[0, 0.25, 0.5, 0.75, 1], tickformat=".0%", showgrid=False,
+                     tickfont=dict(color=t.OAT_SOFT, size=12))
     return fig
 
 
@@ -591,10 +593,9 @@ cluster_hero = html.Section(className="hero hero--clusters", children=[
             ]) for a in ARCHS]),
     ]),
     html.Div(className="hero__chart", children=[
-        html.Div(html.H1("How far each archetype sits from average"), className="hero__head"),
-        graph(figure=spread_fig(), scroll=True),
-        html.P("Each row is a stat. Faint dots: every QB. Large dots: archetype averages. "
-               "Rows are sorted by how far apart the archetypes are.", className="hero__fine"),
+        html.Div(html.H1("The archetypes through the years"), className="hero__head"),
+        graph(figure=stream_fig(), scroll=True),
+        html.P("Share of active QBs in each archetype, by season. Right edge: 2025.", className="hero__fine"),
     ]),
 ])
 
