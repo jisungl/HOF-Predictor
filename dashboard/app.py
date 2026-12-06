@@ -408,6 +408,63 @@ def choose_k_fig():
     return fig
 
 
+df["int_pct"] = 100 * df["reg_int"] / df["reg_att"]
+df["td_pct"] = 100 * df["reg_td"] / df["reg_att"]
+df["sacks_per_g"] = df["sacks"] / df["games_played"]
+ERA_STATS = {"reg_pass_rtg": "Passer rating", "reg_cmp_pct": "Completion %", "int_pct": "INT %",
+             "td_pct": "TD %", "reg_yds_per_att": "Yds/attempt", "reg_yds_per_g": "Yds/game"}
+DRIFT_STATS = {**ERA_STATS, "reg_td_int_ratio": "TD/INT ratio", "rush_yds_per_start": "Rush yds/start",
+               "sacks_per_g": "Sacks/game", "reg_win_pct": "Win %"}
+ERA_MED = df.groupby("debut_era")[list(DRIFT_STATS)].median().reindex(ERAS)
+
+
+def era_grid_fig():
+    """Every QB by debut decade for six rate stats, with the decade median (EDA/eda_s.ipynb)."""
+    titles = [f"{n} ({100 * (ERA_MED[c].iloc[-1] / ERA_MED[c].iloc[0] - 1):+.0f}%)" for c, n in ERA_STATS.items()]
+    fig = make_subplots(rows=2, cols=3, subplot_titles=titles, horizontal_spacing=0.07, vertical_spacing=0.17)
+    rng = np.random.default_rng(3)
+    jit = rng.uniform(-0.28, 0.28, len(df))
+    xpos = df["debut_era"].map({e: i for i, e in enumerate(ERAS)}) + jit
+    hof = df["hof"] == 1
+    for i, (c, n) in enumerate(ERA_STATS.items()):
+        r, k = i // 3 + 1, i % 3 + 1
+        for mask, color, size, name in [(~hof, t.rgba(t.TAUPE, 0.5), 6, "QB"), (hof, t.PINK_D, 8, "Hall of Fame")]:
+            fig.add_trace(go.Scatter(
+                x=xpos[mask], y=df.loc[mask, c], mode="markers", name=name, legendgroup=name, showlegend=i == 0,
+                marker=dict(size=size, color=color, line=dict(width=0.8, color=t.PANEL)),
+                text=df.loc[mask, "name"], customdata=df.loc[mask, "debut_era"],
+                hovertemplate="<b>%{text}</b> (%{customdata})<br>" + n + ": %{y:.2f}<extra></extra>"), row=r, col=k)
+        fig.add_trace(go.Scatter(
+            x=list(range(len(ERAS))), y=ERA_MED[c], mode="lines+markers", name="Decade median",
+            legendgroup="med", showlegend=i == 0, line=dict(color=t.BLUE, width=3),
+            marker=dict(size=9, color=t.BLUE, line=dict(width=2, color=t.PANEL)), customdata=ERAS,
+            hovertemplate="%{customdata} median: %{y:.2f}<extra></extra>"), row=r, col=k)
+    t.base(fig, height=520)
+    fig.update_layout(margin=dict(t=44), legend=dict(y=1.07))
+    fig.update_xaxes(tickvals=list(range(len(ERAS))), ticktext=[e.replace("s", "s") for e in ERAS],
+                     showgrid=False, range=[-0.5, len(ERAS) - 0.5], tickfont=dict(size=11))
+    for an in fig.layout.annotations:
+        an.update(font=dict(size=13, color=t.INK))
+    return fig
+
+
+def drift_fig():
+    chg = (100 * (ERA_MED.iloc[-1] / ERA_MED.iloc[0] - 1)).rename(DRIFT_STATS).sort_values()
+    fig = go.Figure(go.Bar(
+        x=chg.values, y=chg.index, orientation="h",
+        marker=dict(color=[t.PINK_D if v < 0 else t.BLUE for v in chg.values]),
+        text=[f"{v:+.0f}%" for v in chg.values],
+        textposition=["inside" if v < 0 else "outside" for v in chg.values], insidetextanchor="middle",
+        textfont=dict(color=[t.PANEL if v < 0 else t.INK for v in chg.values], size=12),
+        cliponaxis=False, hovertemplate="%{y}: %{x:+.0f}%<extra></extra>"))
+    t.base(fig, height=520, legend=False)
+    fig.update_layout(bargap=0.32, margin=dict(r=44, l=8))
+    fig.update_xaxes(zeroline=True, zerolinecolor=t.AXIS, zerolinewidth=1.5, ticksuffix="%",
+                     range=[chg.min() - 25, chg.max() + 30])
+    fig.update_yaxes(showgrid=False, tickfont=dict(color=t.INK))
+    return fig
+
+
 def box_grid_fig():
     """One box per archetype for each standardized clustering stat (the notebook's catplot)."""
     feats = m.CLUSTER_FEATURES
@@ -470,6 +527,77 @@ def arch_card(a):
     ])
 
 
+ARCH_MEAN_Z = CLUSTER_Z.groupby(df["archetype"]).mean().reindex(ARCHS)
+LONG = {"reg_starts": "Starts", "reg_win_pct": "Win %", "reg_pass_rtg": "Passer rating",
+        "reg_yds_per_g": "Yards per game", "rush_yds_per_start": "Rush yards per start",
+        "pro_bowl": "Pro Bowls", "po_wins": "Playoff wins", "sb_appearances": "Super Bowl trips"}
+
+
+def spread_fig():
+    """One row per clustering stat, in SDs from the average QB: every QB as a faint dot, the four
+    archetype averages as large dots, and a band from the lowest to the highest average. Rows are
+    sorted by that spread, so the stats that split the archetypes most are on top."""
+    feats = list((ARCH_MEAN_Z.max() - ARCH_MEAN_Z.min()).sort_values(ascending=False).index)
+    rows = {c: len(feats) - 1 - i for i, c in enumerate(feats)}
+    rng = np.random.default_rng(5)
+    fig = go.Figure()
+    fig.add_vline(x=0, line=dict(color=t.OAT_SOFT, width=1.2, dash="dot"))
+    fig.add_annotation(x=0, y=len(feats) - 0.35, text="average QB", showarrow=False, yanchor="bottom",
+                       font=dict(color=t.OAT_SOFT, size=12))
+    xs, ys, txt = [], [], []
+    for c in feats:
+        z = CLUSTER_Z[c].clip(-2.6, 3.6)
+        xs += list(z); ys += list(rows[c] + rng.uniform(-0.2, 0.2, len(z)))
+        txt += [f"{n}: {stat_text(c, v)}" for n, v in zip(df["name"], df[c])]
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers", showlegend=False, text=txt,
+                             marker=dict(size=5, color=t.rgba("#F1EEDB", 0.22), line=dict(width=0)),
+                             hovertemplate="%{text}<extra></extra>"))
+    for c in feats:
+        lo, hi = ARCH_MEAN_Z[c].min(), ARCH_MEAN_Z[c].max()
+        fig.add_shape(type="line", x0=lo, x1=hi, y0=rows[c], y1=rows[c], layer="below",
+                      line=dict(color=t.rgba("#F1EEDB", 0.32), width=10))
+    for a in ARCHS:
+        color = t.ARCHETYPE_COLORS_DARK[a]
+        x = [ARCH_MEAN_Z.loc[a, c] for c in feats]
+        y = [rows[c] for c in feats]
+        fig.add_trace(go.Scatter(x=x, y=y, mode="markers", hoverinfo="skip", showlegend=False,
+                                 marker=dict(size=30, color=t.rgba(color, 0.22), line=dict(width=0))))
+        fig.add_trace(go.Scatter(
+            x=x, y=y, mode="markers", name=a,
+            marker=dict(size=15, color=color, line=dict(width=2.5, color=t.BLUE)),
+            customdata=np.stack([[LONG[c] for c in feats], [stat_text(c, ARCH_RAW.loc[a, c]) for c in feats]], axis=-1),
+            hovertemplate=f"<b>{a}</b> · " + "%{customdata[0]}<br>average %{customdata[1]} (%{x:+.2f} SD)<extra></extra>"))
+    t.base(fig, height=500, legend=True, dark=True)
+    fig.update_layout(margin=dict(t=8), legend=dict(y=1.0, font=dict(color=t.OAT, size=13)))
+    fig.update_xaxes(range=[-2.7, 3.7], tickvals=[-2, -1, 0, 1, 2, 3],
+                     ticktext=["−2 SD", "−1", "0", "+1", "+2", "+3 SD"], gridcolor=t.OAT_GRID, zeroline=False)
+    fig.update_yaxes(tickvals=[rows[c] for c in feats], ticktext=[LONG[c] for c in feats], range=[-0.6, len(feats) + 0.1],
+                     showgrid=True, gridcolor="rgba(241,238,219,0.07)", tickfont=dict(color=t.OAT, size=13))
+    return fig
+
+
+cluster_hero = html.Section(className="hero hero--clusters", children=[
+    html.Div(className="hero__lead", children=[
+        html.H1("Four kinds of quarterback"),
+        html.P("K-means splits every career into four archetypes using 8 stats.", className="hero__sub"),
+        html.Div(className="tribes", children=[
+            html.Div(className="tribe", children=[
+                html.Div([html.I(className="dot", style={"background": t.ARCHETYPE_COLORS_DARK[a]}), a],
+                         className="tribe__k"),
+                html.Div(int(COUNTS[a]), className="tribe__n",
+                         style={"color": t.ARCHETYPE_COLORS_DARK[a]}),
+                html.Div(f"{HOF_BY_ARCH.loc[a, 'sum']} of {HOF_BY_ARCH.loc[a, 'size']} eligible inducted",
+                         className="tribe__r"),
+            ]) for a in ARCHS]),
+    ]),
+    html.Div(className="hero__chart", children=[
+        html.Div(html.H1("How far each archetype sits from average"), className="hero__head"),
+        graph(figure=spread_fig(), scroll=True),
+        html.P("Each row is a stat. Faint dots: every QB. Large dots: archetype averages. "
+               "Rows are sorted by how far apart the archetypes are.", className="hero__fine"),
+    ]),
+])
+
 eda_page = page("eda", [
     html.Div(className="hero__lead", children=[
         html.H1("What separates Hall of Famers?"),
@@ -487,6 +615,11 @@ eda_page = page("eda", [
         graph(figure=dumbbell_fig(), scroll=True),
     ]),
 ], [
+    row(panel("QB stats over eras", graph(figure=era_grid_fig(), scroll=True),
+              note="Each dot is a QB, by debut decade. Line: decade median.", span=8),
+        panel("Which stats grew most", graph(figure=drift_fig()),
+              note="Change in median, 1970s vs. 2020s debuts.", span=4)),
+    cluster_hero,
     row(panel("Compare any two stats", graph("ex-scatter", height=520), title_id="ex-scatter-title",
               controls=[control("X", dropdown("ex-x", "reg_starts")),
                         control("Y", dropdown("ex-y", "reg_pass_rtg")),

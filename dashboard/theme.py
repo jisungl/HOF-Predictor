@@ -36,6 +36,8 @@ SKY = "#3E9FD8"
 OCHRE = "#B87800"
 
 ARCHETYPE_COLORS = {"Elite": PINK_D, "Starter": BLUE, "Dual threat": OCHRE, "Short-term starter": SKY}
+# the same archetypes on the blue feature blocks (each >= 3:1 on blue; lines are also labeled by name)
+ARCHETYPE_COLORS_DARK = {"Elite": PINK_L, "Starter": OAT, "Dual threat": "#F2B84B", "Short-term starter": "#7FCBF5"}
 STATUS_COLORS = {"Hall of Fame": PINK_D, "Eligible, not inducted": TAUPE, "Not yet eligible": BLUE}
 ERA_RAMP = ["#A9C9EA", "#7AAADD", "#4C8BCB", "#2470B8", BLUE, BLUE_DEEP]
 TIER_COLORS = {"No playoffs": "#F6BFD5", "Made playoffs": "#EE8DB5", "Won playoff game": PINK_D,
