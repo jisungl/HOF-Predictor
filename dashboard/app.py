@@ -24,7 +24,6 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, ctx, dash_table, dcc, html
 from plotly.subplots import make_subplots
-from sklearn.decomposition import PCA
 from sklearn.metrics import (
     accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score, roc_curve,
 )
@@ -390,40 +389,8 @@ def dumbbell_fig():
     return fig
 
 
-PCA_MODEL = PCA(n_components=2, random_state=0)
-PC = PCA_MODEL.fit_transform(CLUSTER_Z.values)
-if PC[(df["archetype"] == "Elite").to_numpy(), 0].mean() < 0:
-    PC[:, 0] *= -1
-if PC[(df["archetype"] == "Dual threat").to_numpy(), 1].mean() < 0:
-    PC[:, 1] *= -1
-df["pc1"], df["pc2"] = PC[:, 0], PC[:, 1]
-EV = PCA_MODEL.explained_variance_ratio_
-
-
-def cluster_map_fig():
-    fig = go.Figure()
-    for a in ARCHS:
-        s = df[df["archetype"] == a]
-        fig.add_trace(go.Scatter(
-            x=s["pc1"], y=s["pc2"], mode="markers", name=a,
-            marker=dict(size=10, color=t.ARCHETYPE_COLORS[a], opacity=0.9, line=dict(width=1.2, color=t.PANEL)),
-            text=s["name"], customdata=s["status"],
-            hovertemplate="<b>%{text}</b><br>" + a + " · %{customdata}<extra></extra>"))
-    h = df[df["hof"] == 1]
-    fig.add_trace(go.Scatter(x=h["pc1"], y=h["pc2"], mode="markers", name="Hall of Fame", hoverinfo="skip",
-                             marker=dict(symbol="circle-open", size=19, color=t.INK, line=dict(width=1.5))))
-    far = df.loc[df["pc1"].idxmax()]
-    fig.add_annotation(x=far["pc1"], y=far["pc2"], text=far["name"], showarrow=False, yshift=16,
-                       font=dict(color=t.INK, size=12))
-    t.base(fig, height=470)
-    fig.update_layout(legend=dict(y=1.02))
-    fig.update_xaxes(title_text=f"Component 1 ({EV[0]:.0%} of variance)", zeroline=False)
-    fig.update_yaxes(title_text=f"Component 2 ({EV[1]:.0%})", zeroline=False)
-    return fig
-
-
 def choose_k_fig():
-    fig = make_subplots(rows=2, cols=1, vertical_spacing=0.2,
+    fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.1,
                         subplot_titles=("Within-cluster sum of squares", "Average silhouette"))
     for i, (metric, ks) in enumerate([("WCSS", CHOOSE_K), ("silhouette", CHOOSE_K[CHOOSE_K["K"] > 1])], 1):
         fig.add_trace(go.Scatter(
@@ -432,13 +399,38 @@ def choose_k_fig():
                         color=[t.PINK_D if k == m.CLUSTER_K else t.TAUPE for k in ks["K"]],
                         line=dict(width=2, color=t.PANEL)),
             hovertemplate="k = %{x}<br>" + metric + " %{y:.3f}<extra></extra>", showlegend=False,
-        ), row=i, col=1)
-    t.base(fig, height=470, legend=False)
-    fig.update_xaxes(dtick=1, showgrid=False)
-    fig.update_xaxes(title_text="k", row=2, col=1)
+        ), row=1, col=i)
+    t.base(fig, height=360, legend=False)
+    fig.update_xaxes(dtick=1, showgrid=False, title_text="k")
     fig.update_layout(margin=dict(t=30))
-    for a in fig.layout.annotations:
-        a.update(x=0, xanchor="left", font=dict(size=13, color=t.INK))
+    for a, ax in zip(fig.layout.annotations, [fig.layout.xaxis, fig.layout.xaxis2]):
+        a.update(x=ax.domain[0], xanchor="left", font=dict(size=13, color=t.INK))
+    return fig
+
+
+def box_grid_fig():
+    """One box per archetype for each standardized clustering stat (the notebook's catplot)."""
+    feats = m.CLUSTER_FEATURES
+    fig = make_subplots(rows=2, cols=4, subplot_titles=[SHORT[c] for c in feats],
+                        shared_yaxes=False, horizontal_spacing=0.05, vertical_spacing=0.14)
+    for i, c in enumerate(feats):
+        r, k = i // 4 + 1, i % 4 + 1
+        for a in ARCHS:
+            z = CLUSTER_Z.loc[df["archetype"] == a, c]
+            color = t.ARCHETYPE_COLORS[a]
+            fig.add_trace(go.Box(
+                y=z, name=a, legendgroup=a, showlegend=i == 0, marker=dict(color=color, size=4),
+                line=dict(color=color, width=1.5), fillcolor=t.rgba(color, 0.25), boxpoints="outliers",
+                text=df.loc[z.index, "name"],
+                hovertemplate="%{text}<br>" + a + ": z = %{y:.2f}<extra></extra>"), row=r, col=k)
+    t.base(fig, height=470)
+    fig.update_layout(boxgap=0.25, margin=dict(t=40), legend=dict(y=1.06))
+    fig.update_xaxes(showticklabels=False, showgrid=False)
+    fig.update_yaxes(zeroline=True, zerolinecolor=t.AXIS)
+    fig.update_yaxes(title_text="z-score", row=1, col=1)
+    fig.update_yaxes(title_text="z-score", row=2, col=1)
+    for an in fig.layout.annotations:
+        an.update(font=dict(size=13, color=t.INK))
     return fig
 
 
@@ -495,24 +487,24 @@ eda_page = page("eda", [
         graph(figure=dumbbell_fig(), scroll=True),
     ]),
 ], [
-    row(panel("Four archetypes", graph(figure=cluster_map_fig()),
-              note=f"K-means on 8 career stats, shown in two dimensions. Hall of Famers circled.", span=8),
-        panel("Why four?", graph(figure=choose_k_fig()),
-              note=f"Silhouette {SIL_K:.3f} at k = 4. Ward clustering agrees on {WARD['agree']} of {WARD['n']}.",
-              span=4)),
+    row(panel("Compare any two stats", graph("ex-scatter", height=520), title_id="ex-scatter-title",
+              controls=[control("X", dropdown("ex-x", "reg_starts")),
+                        control("Y", dropdown("ex-y", "reg_pass_rtg")),
+                        control("Color", dropdown("ex-color", "archetype", GROUP_OPTIONS)),
+                        control("Show", seg("ex-show", SHOW_OPTIONS, "all"), "control--auto")])),
+    row(panel("Each stat by archetype", graph(figure=box_grid_fig(), scroll=True),
+              note="Standardized clustering stats.", span=8),
+        panel("WCSS & Silhouette", graph(figure=choose_k_fig()),
+              note=f"K-means on 8 career stats. Silhouette {SIL_K:.3f} at k = 4. "
+                   f"Ward clustering agrees on {WARD['agree']} of {WARD['n']}.", span=4)),
     row(*[arch_card(a) for a in ARCHS]),
     row(panel("Archetype mix", graph("mix", height=380), span=6,
               controls=[dropdown("mix-by", "debut_era",
                                  [{"label": "By debut era", "value": "debut_era"},
                                   {"label": "By playoff tier", "value": "playoff_tier"},
                                   {"label": "By status", "value": "status"}])]),
-        panel("Stats that move together", html.Div(graph("ex-corr", height=380, scroll=True)), span=6,
+        panel("Model Correlation Matrix", html.Div(graph("ex-corr", height=380, scroll=True)), span=6,
               controls=[dropdown("ex-corr-cols", CORR_DEFAULT, multi=True, className="dd-wide")])),
-    row(panel("Compare any two stats", graph("ex-scatter", height=520), title_id="ex-scatter-title",
-              controls=[control("X", dropdown("ex-x", "reg_starts")),
-                        control("Y", dropdown("ex-y", "reg_pass_rtg")),
-                        control("Color", dropdown("ex-color", "archetype", GROUP_OPTIONS)),
-                        control("Show", seg("ex-show", SHOW_OPTIONS, "all"), "control--auto")])),
 ])
 
 # --------------------------------------------------------------------------
@@ -881,13 +873,16 @@ def update_scatter(x, y, color, show):
 def update_mix(by):
     ct = pd.crosstab(df[by], df["archetype"], normalize="index").reindex(index=ORDERS[by], columns=ARCHS).fillna(0)
     n = df[by].value_counts().reindex(ORDERS[by]).fillna(0).astype(int)
-    fig = go.Figure([go.Bar(x=ct.index, y=ct[a], name=a, customdata=n,
-                            marker=dict(color=t.ARCHETYPE_COLORS[a], line=dict(color=t.PANEL, width=1.5)),
-                            hovertemplate="%{x}: %{y:.0%} " + a + " (of %{customdata})<extra></extra>")
+    ticks = [f"{g}<br>n={k}" for g, k in zip(ct.index, n)]
+    fig = go.Figure([go.Bar(x=ticks, y=ct[a], name=a, customdata=n,
+                            marker=dict(color=t.ARCHETYPE_COLORS[a]),
+                            text=[f"{v:.0%}" if v > 0 else "" for v in ct[a]], textposition="outside",
+                            textfont=dict(color=t.MUTED, size=10.5), cliponaxis=False,
+                            hovertemplate=f"{a}: " + "%{y:.0%} of %{customdata}<extra></extra>")
                      for a in ARCHS])
     t.base(fig, height=380)
-    fig.update_layout(barmode="stack", bargap=0.22, barcornerradius=0, legend=dict(y=1.02, traceorder="normal"))
-    fig.update_yaxes(tickformat=".0%", range=[0, 1])
+    fig.update_layout(barmode="group", bargap=0.2, bargroupgap=0.08, legend=dict(y=1.02, traceorder="normal"))
+    fig.update_yaxes(tickformat=".0%", range=[0, min(1, ct.values.max() * 1.18)], rangemode="tozero")
     fig.update_xaxes(showgrid=False, tickfont=dict(color=t.INK))
     return fig
 
