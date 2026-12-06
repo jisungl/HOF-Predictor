@@ -124,16 +124,41 @@ After both stages, we verified that there is one row per quarterback (206 total)
 
 ## 6. Unsupervised Learning
 
-Our main model is logistic regression since we are making predictions on whether a QB makes the HOF, so we mainly used clustering as part of data exploration to see what kinds of quarterbacks exist and how they connects to the HOF. The clustering models 
+Our main model is logistic regression since we are making predictions on whether a QB makes the HOF, so we mainly used clustering as part of data exploration to see what kinds of quarterbacks exist and how they connects to the HOF. The clustering models never see the HOF indicator variable, and groups QBS by how similar their stats are.
 
+We clustered all 206 QBs on 8 selected features: 
+- Regular-season starts 
+- Win percentage-
+- Passer rating 
+- Passing Yards per game 
+- Rushing yards per start 
+- Pro Bowls 
+- Playoff Wins 
+- Superbowl Appearances
+
+We did not use all of our features because many of them measure the same thing. Stats like completions, yards, and touchdowns mostly reflect the length of a career. 
+
+The features were standardizes so large-valued stats do not dominate small ones like award counts. We ran K-means for K = 1 to 10 and compared WCSS and their average silhouette score. The silhouette was highest at K = 2, but the groups were basically just short and long career lengths, which is not interesting. We chose K = 4, which had the most distinct and clearly interpretable groups:
+- Short-term starters: Brief careers, little playoff success
+- Dual-threats: QBs who also run the ball a lot
+- Starters: Long, productive careers with moderate playoff success
+- Elite QBs: Very long careers, winningrecords, many awards and deep playoff runs
+
+All ten of the HOF eligible QBs in the elite cluster are Hall of Famers, while none of the short-terms starters are. Five QBs who are not yet eligible landed in the Elite cluster are Tom Brady, Patrick Mahomes, Aaron Rodgers, Ben Rothlisberger and Russell Wilson, who all have careers most fans expect to be inducted. In this way, this clustering model does sort of predict HOF inductions, though voters clearly do weight things beyond these features.
+
+The overall silhouette of about 0.24 shows that there are real groupings, but also some overlap, which makes sense considering careers are on a spectrum. Short-term starters are the most clearly separated, while the starters and dual-threats contained more borderline players. 
+
+As a check, we also ran a Ward hierarchical clustering, 
 
 ## 7. AI Disclosure
 - `scraping/scrape_pfr.js`
 
     The web scraper was generated with AI. The code was syntax-checked. Every season from 1970 to 2025 returned both a regular season and playoff table, so no seasons were skipped. No player whose first season was before 1970 remained in the output, and all 14 HOF QBs who debuted on or after 1970 remained in the output. We spot checked various quarterbacks in the output against their official stats to verify. 
+
 - `cleaning/pre/pre_merge_cleaning.ipynb`
 
     We used AI to generate code for handling mid-season team changing QBs and award text parsing to split awards into different columns. We verified that each quarterback only appears once in each season and spot checked various QBs' awards.
+
 - `cleaning/post/post_merge_cleaning.ipynb`
 
     We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
