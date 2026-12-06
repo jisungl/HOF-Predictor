@@ -1,14 +1,10 @@
 ## 1. Problem Selection
 
 The Pro Football Hall of Fame is the highest individual honor in American Football. Acceptance depends on a selection committee, and because it 
-is subjective, it is a highly debated topic in football. The media and fans argue year by year over whether someone's career is worthy of the Hall of Fame.
-We claim that this decision is largely dependent on data. Using a quarterback's statistics and accolades, we aim to predict with binary classification 
-how likely he is to be inducted. Given that Quarterback is the position with the most complete statistics and the most attention, we found this a natural
-place to start. 
+is subjective, it is a highly debated topic in football. The media and fans argue year by year over whether someone's career is worthy of the Hall of Fame. We claim that this decision is largely dependent on data. Using a quarterback's statistics and accolades, we aim to predict with binary classification how likely he is to be inducted. Given that Quarterback is the position with the most complete statistics and the most attention, we found this a natural place to start. 
 
 Modeling this tells us not only what the committee has valued historically (regular-season production, playoff success, individual honors)
-in retired quarterback careers, but also how active or not-yet-eligible careers of quarterbacks like Patrick Mahomes or Joe Burrow compare with the
-historic greats. We chose this problem because we are interested in football, and because the outcome is well-defined and publicly recorded. 
+in retired quarterback careers, but also how active or not-yet-eligible careers of quarterbacks like Patrick Mahomes or Joe Burrow compare with the historic greats. We chose this problem because we are interested in football, and because the outcome is well-defined and publicly recorded. 
 
 
 ## 2. Dataset Summary
@@ -28,7 +24,9 @@ Since PFR lists passing and rushing stats year by year, separating regular seaso
 
 These datasets also contain each player's unique PFR player ID, which lets us join records for the same player without relying on duplicate names. We limited players to quarterbacks who debuted in 1970 or later, since 1970 is the first season after the NFL-AFL merger, and players from before this era have drastically different stats, and therefore different standards for being inducted. The scraper itself scrapes data since the 1960s, only to detect quarterbacks who have an earlier debut than 1970 and remove them, even if they have valid career stats past the 1970. And although the playoff_passing.csv contains all required superbowl passing and rushing stats, sb_qbs is still required for the purpose of ensuring we correctly identified quarterbacks who appeared in/won a Superbowl: Playoff win-loss cannot reliably tell us who reaches or wins a Superbowl, since a Super Bowl loser and a conference championship loser can both be 2-1. And in some years,a team used more than one starting QB in the playoffs, so a QB (like Bob Griese) can be just 1-0 and still have won a Superbowl.
 
+
 ## 3. Data Preparation
+
 We split the cleaning into two stages. 
 
 #### Pre (cleaning/pre/pre_merge_cleaning.ipynb)
@@ -116,9 +114,20 @@ After both stages, we verified that there is one row per quarterback (206 total)
 - `hof`: 1 if inducted into the Pro Football Hall of Fame, 0 otherwise
 
 
+## 4. EDA
 
 
-## X. AI Disclosure
+
+## 5. Logistic Regression
+
+
+
+## 6. Unsupervised Learning
+
+Our main model is logistic regression since we are making predictions on whether a QB makes the HOF, so we mainly used clustering as part of data exploration to see what kinds of quarterbacks exist and how they connects to the HOF. The clustering models 
+
+
+## 7. AI Disclosure
 - `scraping/scrape_pfr.js`
 
     The web scraper was generated with AI. The code was syntax-checked. Every season from 1970 to 2025 returned both a regular season and playoff table, so no seasons were skipped. No player whose first season was before 1970 remained in the output, and all 14 HOF QBs who debuted on or after 1970 remained in the output. We spot checked various quarterbacks in the output against their official stats to verify. 
