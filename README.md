@@ -164,4 +164,4 @@ As a check, we also ran a Ward hierarchical clustering, which agreed with K-mean
 
     We used AI to generate code for aggregating career stats into totals and joining on player ID for Superbowl/HOF data. We spot checked various QBs against their real stats and verified that every player ID appears exactly once. There are 51 Super Bowl wins total in the data. There are 56 since 1970, but 5 of them are won by QBs who debuted before 1970. We calculated rate stats with AI and spot checked against real QB stats. Completion % are all 0-100%, TD/INT edge cases are properly handled when INT = 0, and passer ratings are all between 0 and 158.3. Playoff rate stats are missing for QBs who never made it.
 
-- models/clustering
+- `models/clustering.ipynb`
