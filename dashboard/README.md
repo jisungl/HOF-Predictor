@@ -1,14 +1,19 @@
-# QB Hall of Fame Dashboard
+# HOF Predictor: the QB Hall of Fame dashboard
 
-An interactive Plotly Dash app built on `data/post/qb_careers.csv` (one row per QB career).
-It reproduces the team's two models from the `models/` notebooks.
+An interactive Plotly Dash app built on `data/post/qb_careers.csv` (one row per QB career, 206 careers).
+It reproduces the team's two models from the `models/` notebooks in four tabs, each at its own URL.
 
-| Tab | What it shows |
-|---|---|
-| **Explore Data & Clustering** | Filter by debut era, playoff tier, archetype, and HOF status. Plot any two stats against each other (Hall of Famers are ringed), see one stat's distribution by group, a top 10 for any stat, a correlation matrix, and the full data table. The **QB archetypes** section shows the K-means model from `clustering.ipynb` (k = 4, 8 features): the plots used to choose K, each cluster's profile, the HOF rate per archetype, cross-tabs by era, playoff tier, and status, and a member list for each archetype. |
-| **Logistic Regression** | The model from `logistic_model.ipynb`: 49 standardized features, trained on HOF-eligible QBs. It shows the baseline, 5-fold cross-validated metrics with an adjustable threshold, a confusion matrix, a ROC curve, test results on QBs who aren't eligible yet (scored against the team's list of likely future Hall of Famers), coefficients, and a player lookup. |
+| Tab | URL | What it shows |
+|---|---|---|
+| **Data overview** | `/` | Every career on one timeline, the counts by status and debut decade, the top 10 for any statistic, and the full table of all 206 quarterbacks with search, a status filter, sorting and per-column filters. |
+| **EDA & clustering** | `/eda` | How the median Hall of Famer compares with the median eligible quarterback who was not inducted; the K-means archetypes from `clustering.ipynb` (k = 4, 8 features) on a PCA map, how k was chosen, a profile of each archetype, the archetype mix by era, playoff tier or status; a correlation matrix; a scatter plot of any two statistics. |
+| **Model** | `/model` | The logistic regression from `logistic_model.ipynb` (49 standardized features, 150 eligible quarterbacks): 5-fold cross-validated probabilities with an adjustable threshold, accuracy, precision and recall, a confusion matrix, a ROC curve, the largest misses, the coefficients, and scores for the 56 quarterbacks not yet eligible. |
+| **Player lookup** | `/lookup` | Any quarterback's probability, status and archetype, his percentile on 10 statistics against the Hall of Fame median, and the five most similar careers. A form below scores any stat line you type in: it starts from the selected player (or the median eligible quarterback), recomputes the rate statistics the model uses, and shows the change in probability. |
 
-The model code is in `qb_models.py`. The layout and callbacks are in `app.py`.
+The model code is in `qb_models.py`, the chart colors and shared Plotly layout in `theme.py`, and the layout and
+callbacks in `app.py`. Switching tabs runs in the browser (a clientside callback shows the page for the current
+URL), so it needs no round trip to the server. `assets/style.css` is the page design: Pantone P 3-9 C oat, P 104-8 C
+blue and P 73-7 C pink, with Big Shoulders Display and Archivo from Google Fonts.
 
 ## Run locally
 
@@ -19,7 +24,8 @@ pip install -r dashboard/requirements.txt
 python dashboard/app.py
 ```
 
-Open http://127.0.0.1:8050.
+Open http://127.0.0.1:8050. The page needs Dash 4 (its CSS styles Dash 4's dropdown, slider and radio-button markup).
+`DASH_DEBUG=0` hides Dash's dev-tools badge, and `PORT` changes the port.
 
 ## Deploy
 

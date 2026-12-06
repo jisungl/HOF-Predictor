@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
+from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, silhouette_score
@@ -67,6 +67,15 @@ def run_clustering(df: pd.DataFrame):
     return cluster, archetype, choose_k, z
 
 
+def ward_check(z: pd.DataFrame, archetype: pd.Series) -> dict:
+    """The notebook's robustness check: Ward hierarchical clustering (4 clusters) on the same
+    standardized features. Agreement = QBs that land with the K-means cluster most of their
+    Ward cluster shares."""
+    ward = AgglomerativeClustering(n_clusters=CLUSTER_K, linkage="ward").fit_predict(z.to_numpy())
+    agree = pd.crosstab(ward, archetype.to_numpy()).max(axis=1).sum()
+    return {"agree": int(agree), "n": len(z), "silhouette": silhouette_score(z.to_numpy(), ward)}
+
+
 # --------------------------------------------------------------------------
 # Logistic regression (models/logistic_model.ipynb)
 # --------------------------------------------------------------------------
@@ -116,6 +125,7 @@ def run_logistic(df: pd.DataFrame) -> dict:
         "train_idx": train.index, "test_idx": test.index,
         "proba": proba,  # out-of-fold P(HOF) for eligible QBs, model P(HOF) for the rest
         "coefs": coefs,
+        "model": model,  # fit on all eligible QBs; scores typed-in stat lines on the lookup tab
         "base_rate": base_rate,
         "base_accuracy": 1 - base_rate,
         "base_log_loss": log_loss(y_train, np.full(len(y_train), base_rate)),
