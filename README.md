@@ -1,4 +1,4 @@
-https://docs.google.com/presentation/d/1akrrkRtoI1_ECCY0konGMnYWDdj00FWu/edit?usp=sharing&ouid=108128732695489050460&rtpof=true&sd=true
+Dashboard: https://nfl-qb-hof-predictor.onrender.com/
 
 
 ## 1. Introduction and Problem Selection
@@ -26,6 +26,8 @@ Since PFR lists passing and rushing stats year by year, separating regular seaso
 5. all_hof_players.csv: every member of the Pro Football HOF with position, induction year, Pro Bowls, and first-team All-Pro selections.
 
 These datasets also contain each player's unique PFR player ID, which lets us join records for the same player without relying on duplicate names. We limited players to quarterbacks who debuted in 1970 or later, since 1970 is the first season after the NFL-AFL merger, and players from before this era have drastically different stats, and therefore different standards for being inducted. The scraper itself scrapes data since the 1960s, only to detect quarterbacks who have an earlier debut than 1970 and remove them, even if they have valid career stats past the 1970. And although the playoff_passing.csv contains all required superbowl passing and rushing stats, sb_qbs is still required for the purpose of ensuring we correctly identified quarterbacks who appeared in/won a Superbowl: Playoff win-loss cannot reliably tell us who reaches or wins a Superbowl, since a Super Bowl loser and a conference championship loser can both be 2-1. And in some years,a team used more than one starting QB in the playoffs, so a QB (like Bob Griese) can be just 1-0 and still have won a Superbowl.
+
+Note: these datasets are scrapable through the instructions listed at the top of scraping/scrape_pfr.js
 
 
 ## 3. Data Preparation
@@ -210,5 +212,8 @@ As a check, we also ran a Ward hierarchical clustering, which agreed with K-mean
 - `models/clustering.ipynb`
 We used AI to help write the code for choosing K (running K-means from 1-10 and compare scores), the Ward hierarchical clustering check, and the plots for the radar charts, the each-stat-by-arch box plots, and the mixed bar charts. The K-means and Ward setup, the cluster numbering function, and the silhouette plot were adapted from the in-class notebooks. We verified that the cluster assignment s are reproducible and that every QB is assigned to exactly one cluster. We spot checked some QB's stats against their archetypes. Ward's WCSS was calculated by hand since sklearn doesnt provide it, and we checked that it was higher than K-means' WCSS, which we expected since K-means minimizes WCSS. We checked that the rader percentiles are all between 0-100 and the archetypes shares add up to 100% each, and the group sizes add up to 206.
 
-- EDA/eda.ipynb
+- `EDA/eda.ipynb`
 We used AI to help write the code for the HOF vs non-HOF percentile chart and the two era charts. For the HOF comparisons, we checked that only the 150 eligibles were used, and checked the group medians against the data. For the era charts, we checked the plotted medians against the printed table of medians by decade, and recalculated the % changed by hand.
+
+- `dashboard/*`
+The dashboard was built with AI. We decided what each tab should show and which models and charts to include. AI wrote the Plotly Dash code for the layout, callbacks, and stlying. We used the taste-skill Claude skill from (https://github.com/Leonxlnx/taste-skill). The models in qb_models reuse the same features, settings, and seeds as our notebook; they are there to reproduce our model on the dashboard. We verified that the results match our notebooks. We checked throughout the dashboard to ensure all the interactions in the charts showed the correct results. 
