@@ -147,7 +147,7 @@ The later section on Unsupervised Learning speaks on the modeling logistics of c
 ![alt text](figures/eda/q3_stats_by_archetype.png)
 Each archetype stands out on different stats. The Elite QBs are far above everyone else in terms of Pro Bowls, playoff wins, and Super Bowl appearances, and also have the longest careers. Dual threats, who run the ball a lot, stand out on their rushing metrics, and are otherwise pretty spread out on average. Starters are slightly above average across the board, and short-term starters are below average in everything. 
 
-![alt text](figures/eda/q3_archetype_mix_by_era.png)
+    ![alt text](figures/eda/q3_archetype_mix_by_era.png)
 The archetype distribution has shifted over time. Short-term starters made up 73% of the 1970s debuts but only 14% of 2020s, while dual-threats went from 0 in the 1970s to about 30% in the 2010s and 2020s, reflecting the rise of mobile quarterbacks. The 2020s have no elite QBs yet, since those careers have yet to been active long enough to stand out.
 
 
