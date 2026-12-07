@@ -1,3 +1,6 @@
+https://docs.google.com/presentation/d/1YakuHUCAEEdFcC5Tlin45qdYbVPo4qUg/edit?usp=sharing&ouid=116106829182719766832&rtpof=true&sd=true
+
+
 ## 1. Problem Selection
 
 The Pro Football Hall of Fame is the highest individual honor in American Football. Acceptance depends on a selection committee, and because it 
@@ -138,7 +141,7 @@ We clustered all 206 QBs on 8 selected features:
 
 We did not use all of our features because many of them measure the same thing. Stats like completions, yards, and touchdowns mostly reflect the length of a career. 
 
-The features were standardizes so large-valued stats do not dominate small ones like award counts. We ran K-means for K = 1 to 10 and compared WCSS and their average silhouette score. The silhouette was highest at K = 2, but the groups were basically just short and long career lengths, which is not interesting. We chose K = 4, which had the most distinct and clearly interpretable groups:
+The features were standardized so large-valued stats do not dominate small ones like award counts. We ran K-means for K = 1 to 10 and compared WCSS and their average silhouette score. The silhouette was highest at K = 2, but the groups were basically just short and long career lengths, which is not interesting. We chose K = 4, which had the most distinct and clearly interpretable groups:
 - Short-term starters: Brief careers, little playoff success
 - Dual-threats: QBs who also run the ball a lot
 - Starters: Long, productive careers with moderate playoff success
