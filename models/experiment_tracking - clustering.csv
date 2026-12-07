@@ -1,0 +1,3 @@
+Model,Features,K,WCSS,AVG Silhouette,Cluster Sizes
+K-means,"(8) reg_starts, reg_win_pct, reg_pass_rtg, reg_yds_per_g, rush_yds_per_start, pro_bowl, po_wins, sb_appearances",4,778.7,0.244,94/15/73/24
+Ward ,"(8) reg_starts, reg_win_pct, reg_pass_rtg, reg_yds_per_g, rush_yds_per_start, pro_bowl, po_wins, sb_appearances",4,831,0.259,128/42/23/13
