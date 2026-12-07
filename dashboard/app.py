@@ -24,9 +24,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, ctx, dash_table, dcc, html
 from plotly.subplots import make_subplots
-from sklearn.metrics import (
-    accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score, roc_curve,
-)
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, roc_auc_score
 
 import qb_models as m
 import theme as t
@@ -48,11 +46,13 @@ N_TEST = N - N_ELIG
 FIRST, LAST = int(df["first_season"].min()), int(df["last_season"].max())
 ELIG = df[df["hof_eligible"] == 1]
 TRAIN = df.loc[L["train_idx"]].assign(p=L["p_cv"], y=L["y_train"].to_numpy())
-TEST = df.loc[L["test_idx"]].assign(p=L["p_test"], y=L["y_test"].to_numpy())
+HELD = df.loc[L["held_idx"]].assign(p=L["p_held"], y=L["y_held"].to_numpy())   # held-out eligible QBs
+TEST = df.loc[L["test_idx"]].assign(p=L["p_test"], y=L["y_test"].to_numpy())   # not yet eligible
+OOS = pd.concat([TRAIN, HELD])   # every eligible QB with an out-of-sample probability
 AUC = roc_auc_score(TRAIN["y"], TRAIN["p"])
 COEFS = L["coefs"].reindex(L["coefs"].abs().sort_values(ascending=False).index)
-THRESH_CV = 0.5
-THRESH_TEST = 0.2   # the notebook's threshold for the quarterbacks not yet eligible
+THRESH_CV = m.THRESHOLD
+THRESH_TEST = m.THRESHOLD
 
 ERAS = sorted(df["debut_era"].unique())
 TIERS = ["No playoffs", "Made playoffs", "Won playoff game", "Won Super Bowl"]
@@ -81,12 +81,20 @@ LABELS = {
     "fumbles": "Fumbles", "ap_mvp_1st": "MVP awards", "ap_mvp_2nd": "MVP runner-up",
     "ap_mvp_3rd": "MVP third place", "all_pro_1st": "First-team All-Pro", "all_pro_2nd": "Second-team All-Pro",
     "ap_opoy": "Offensive Player of the Year", "pro_bowl": "Pro Bowls", "sb_mvp": "Super Bowl MVPs",
+    "sb_wins_per_season": "Super Bowl wins per season", "sb_appearances_per_season": "Super Bowl trips per season",
+    "reg_rush_yds_per_g": "Rushing yards per game", "reg_rush_td_per_g": "Rushing TDs per game",
+    "po_rush_yds_per_g": "Playoff rushing yards per game", "po_rush_td_per_g": "Playoff rushing TDs per game",
+    "ap_mvp_1st_per_season": "MVPs per season", "ap_mvp_2nd_per_season": "MVP runner-up per season",
+    "ap_mvp_3rd_per_season": "MVP third place per season", "all_pro_1st_per_season": "First-team All-Pro per season",
+    "all_pro_2nd_per_season": "Second-team All-Pro per season", "ap_opoy_per_season": "OPOY per season",
+    "pro_bowl_per_season": "Pro Bowls per season", "sb_mvp_per_season": "Super Bowl MVPs per season",
     "p_hof": "P(HOF)",
 }
 SHORT = {"reg_starts": "Starts", "reg_win_pct": "Win %", "reg_pass_rtg": "Rating", "reg_yds_per_g": "Yds/game",
          "rush_yds_per_start": "Rush/start", "pro_bowl": "Pro Bowls", "po_wins": "Playoff wins",
          "sb_appearances": "SB trips"}
-STAT_COLS = [c for c in LABELS if c in df.columns and c != "p_hof"]
+STAT_COLS = [c for c in LABELS if c in df.columns and c != "p_hof" and not c.endswith("_per_season")
+             and "rush_yds_per_g" not in c and "rush_td_per_g" not in c]
 STAT_OPTIONS = [{"label": LABELS[c], "value": c} for c in STAT_COLS]
 label = lambda c: LABELS.get(c, c)
 
@@ -217,7 +225,9 @@ def seg(sid, options, value):
 
 
 def legend(items, cls=""):
-    return html.Div([html.Span([html.I(className="key", style={"background": c}), n]) for n, c in items],
+    """items: (name, color) or (name, color, key class)."""
+    return html.Div([html.Span([html.I(className=f"key {it[2] if len(it) > 2 else ''}".strip(),
+                                       style={"background": it[1]}), it[0]]) for it in items],
                     className=f"legend {cls}".strip())
 
 
@@ -251,10 +261,6 @@ def timeline_fig():
             txt += [f"{r['name']}  {years[0]}–{years[-1]}"] * (len(years) + 1) + [None]
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", name=name, line=dict(color=color, width=width),
                                  text=txt, hovertemplate="%{text}<extra></extra>"))
-    longest = d.loc[d["seasons_played"].idxmax()]
-    fig.add_annotation(x=longest["first_season"] - 0.8, y=d.index[d["name"] == longest["name"]][0], xanchor="right",
-                       text=f"{longest['name']}, {int(longest['seasons_played'])} seasons", showarrow=False,
-                       font=dict(color=t.OAT, size=12))
     t.base(fig, height=520, legend=False, dark=True)
     fig.update_yaxes(visible=False, autorange="reversed")
     fig.update_xaxes(range=[FIRST - 0.5, LAST + 1.5], dtick=10, showgrid=True, gridcolor=t.OAT_GRID)
@@ -329,7 +335,7 @@ data_page = page("data", [
         html.P("Debuted 1970 or later, 32+ starts. Data: Pro Football Reference.", className="hero__fine"),
     ]),
     html.Div(className="hero__chart", children=[
-        html.Div([html.H1("Every career, 1970 to 2025"),
+        html.Div([html.H1("Every QB 1970 - 2025"),
                   legend([("Hall of Fame", t.PINK_L), ("Active", t.OAT), ("Other", t.OAT_DIM)], "legend--dark")],
                  className="hero__head"),
         graph(figure=timeline_fig()),
@@ -527,61 +533,69 @@ def arch_card(a):
     ])
 
 
-SEASONS = np.arange(FIRST, LAST + 1)
-ACTIVE = pd.DataFrame({a: [int(((df["archetype"] == a) & (df["first_season"] <= y) & (df["last_season"] >= y)).sum())
-                           for y in SEASONS] for a in ARCHS}, index=SEASONS)
-STREAM_ORDER = ["Short-term starter", "Starter", "Elite", "Dual threat"]   # bottom to top; Elite in the middle
+def radial_fig():
+    """Every quarterback as one bar from the centre, clockwise by debut year like a clock face:
+    length = seasons played, colour = archetype, a bead past the tip for Hall of Famers."""
+    order = {a: i for i, a in enumerate(ARCHS)}
+    d = (df.assign(_o=df["archetype"].map(order))
+           .sort_values(["first_season", "_o", "seasons_played"], ascending=[True, True, False]).reset_index(drop=True))
+    top_gap = 16                                          # empty slots at twelve o'clock for the ring labels
+    n = len(d)
+    deg = 360 / (n + top_gap)
+    d["theta"] = (np.arange(n) + top_gap / 2 + 0.5) * deg
+    hole = 5.0                                            # bars start on a ring, not at a point
+    out = hole + 23                                       # longest career ends here
 
-
-def stream_fig():
-    """Share of active quarterbacks in each archetype, season by season, stacked to 100%."""
-    start = 1972                                   # before this, fewer than 12 QBs in the data were active
-    cnt = ACTIVE.rolling(3, center=True, min_periods=1).mean().loc[start:]
-    share = cnt.div(cnt.sum(axis=1), axis=0)
-    raw = ACTIVE.loc[start:]
-    yrs = share.index.to_numpy()
     fig = go.Figure()
-    lower = pd.Series(0.0, index=share.index)
-    for a in STREAM_ORDER:
-        upper = lower + share[a]
-        color = t.ARCHETYPE_COLORS_DARK[a]
-        fig.add_trace(go.Scatter(x=yrs, y=lower, mode="lines", hoverinfo="skip", showlegend=False,
-                                 line=dict(width=0, shape="spline", smoothing=0.8)))
-        fig.add_trace(go.Scatter(
-            x=yrs, y=upper, mode="lines", name=a, fill="tonexty", fillcolor=color,
-            line=dict(width=2.2, color=t.BLUE, shape="spline", smoothing=0.8),
-            customdata=np.stack([share[a], raw[a]], axis=-1),
-            hovertemplate=a + ": %{customdata[0]:.0%} (%{customdata[1]} QBs)<extra></extra>"))
-        # name each band where it is widest, away from the edges
-        mid = share[a].loc[start + 4:LAST - 6]
-        x = int(mid.idxmax())
-        if mid.max() >= 0.06:
-            fig.add_annotation(x=x, y=float(lower[x] + share[a][x] / 2), showarrow=False,
-                               text=f"<b>{a.upper()}</b>", font=dict(color=t.BLUE_DEEP, size=16, family=t.DISPLAY_FONT))
-        # final share at the right edge
-        fig.add_annotation(x=yrs[-1], y=float(lower.iloc[-1] + share[a].iloc[-1] / 2), xanchor="left", xshift=8,
-                           showarrow=False, text=f"<b>{share[a].iloc[-1]:.0%}</b>",
-                           font=dict(color=color, size=17, family=t.DISPLAY_FONT))
-        lower = upper
-    for yv in (0.25, 0.5, 0.75):                    # faint guides drawn over the bands
-        fig.add_shape(type="line", xref="paper", x0=0, x1=1, y0=yv, y1=yv, layer="above",
-                      line=dict(color="rgba(0,63,122,0.28)", width=1, dash="dot"))
-    for yr in range(1980, LAST + 1, 10):
-        fig.add_shape(type="line", x0=yr, x1=yr, yref="paper", y0=0, y1=1, layer="above",
-                      line=dict(color="rgba(0,63,122,0.22)", width=1))
-    t.base(fig, height=480, legend=False, dark=True)
-    fig.update_layout(hovermode="x unified", margin=dict(t=6, r=44), hoverlabel=dict(bgcolor=t.OAT, font=dict(color=t.INK)))
-    fig.update_xaxes(range=[start, LAST], dtick=10, tick0=1980, showgrid=False, showspikes=False,
-                     tickfont=dict(color=t.OAT, size=12.5))
-    fig.update_yaxes(range=[0, 1], tickvals=[0, 0.25, 0.5, 0.75, 1], tickformat=".0%", showgrid=False,
-                     tickfont=dict(color=t.OAT_SOFT, size=12))
+    for v in (5, 10, 15, 20):                             # season rings
+        fig.add_trace(go.Scatterpolar(r=[hole + v] * 241, theta=np.linspace(0, 360, 241), mode="lines",
+                                      line=dict(color="rgba(241,238,219,0.13)", width=1, dash="dot"),
+                                      hoverinfo="skip", showlegend=False))
+    rim = out + 2.2                                       # a faint bezel with a tick at each decade
+    fig.add_trace(go.Scatterpolar(r=[rim] * 241, theta=np.linspace(deg * top_gap / 2, 360 - deg * top_gap / 2, 241),
+                                  mode="lines", hoverinfo="skip", showlegend=False,
+                                  line=dict(color="rgba(241,238,219,0.30)", width=1)))
+    for dec in range(1970, 2030, 10):
+        first = d[d["first_season"] >= dec]
+        if first.empty:
+            continue
+        th = float(first["theta"].iloc[0] - deg / 2)
+        fig.add_trace(go.Scatterpolar(r=[rim, rim + 1.3], theta=[th, th], mode="lines", hoverinfo="skip",
+                                      showlegend=False, line=dict(color=t.OAT_SOFT, width=1.5)))
+        fig.add_trace(go.Scatterpolar(r=[rim + 3.6], theta=[th], mode="text", hoverinfo="skip", showlegend=False,
+                                      text=[f"<b>{dec}</b>"],
+                                      textfont=dict(color=t.OAT, size=16, family=t.DISPLAY_FONT)))
+    for a in ARCHS:
+        sub = d[d["archetype"] == a]
+        fig.add_trace(go.Barpolar(
+            r=sub["seasons_played"], theta=sub["theta"], base=hole, width=deg * 0.84, name=a,
+            marker=dict(color=t.ARCHETYPE_COLORS_DARK[a], line=dict(width=0)),
+            customdata=np.stack([sub["name"], sub["first_season"], sub["last_season"], [a] * len(sub)], axis=-1),
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[3]}<br>%{r} seasons, "
+                          "%{customdata[1]}–%{customdata[2]}<extra></extra>"))
+    hof = d[d["hof"] == 1]
+    fig.add_trace(go.Scatterpolar(r=hole + hof["seasons_played"] + 1.0, theta=hof["theta"], mode="markers",
+                                  marker=dict(size=6, color=t.OAT, line=dict(width=0)),
+                                  hoverinfo="skip", showlegend=False))
+    for v in (5, 10, 15, 20):                             # ring values in the gap at the top
+        fig.add_trace(go.Scatterpolar(r=[hole + v], theta=[0], mode="text", hoverinfo="skip", showlegend=False,
+                                      text=[str(v)], textfont=dict(color=t.OAT_SOFT, size=11.5)))
+    fig.add_trace(go.Scatterpolar(r=[out + 0.6], theta=[0], mode="text", hoverinfo="skip", showlegend=False,
+                                  text=["SEASONS"], textfont=dict(color=t.OAT_SOFT, size=11, family=t.DISPLAY_FONT)))
+    fig.add_annotation(x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
+                       text=f"<b>{n}</b>", font=dict(color=t.OAT, size=28, family=t.DISPLAY_FONT))
+    t.base(fig, height=600, legend=False, dark=True)
+    fig.update_layout(
+        margin=dict(t=4, b=4, l=4, r=4), hoverlabel=dict(bgcolor=t.OAT, font=dict(color=t.INK)),
+        polar=dict(bgcolor="rgba(0,0,0,0)", hole=0, barmode="overlay", domain=dict(x=[0, 1], y=[0, 1]),
+                   radialaxis=dict(range=[0, rim + 5], visible=False),
+                   angularaxis=dict(visible=False, rotation=90, direction="clockwise")))
     return fig
 
 
 cluster_hero = html.Section(className="hero hero--clusters", children=[
     html.Div(className="hero__lead", children=[
-        html.H1("Four kinds of quarterback"),
-        html.P("K-means splits every career into four archetypes using 8 stats.", className="hero__sub"),
+        html.H1("Quarterback Clustering"),
         html.Div(className="tribes", children=[
             html.Div(className="tribe", children=[
                 html.Div([html.I(className="dot", style={"background": t.ARCHETYPE_COLORS_DARK[a]}), a],
@@ -593,9 +607,9 @@ cluster_hero = html.Section(className="hero hero--clusters", children=[
             ]) for a in ARCHS]),
     ]),
     html.Div(className="hero__chart", children=[
-        html.Div(html.H1("The archetypes through the years"), className="hero__head"),
-        graph(figure=stream_fig(), scroll=True),
-        html.P("Share of active QBs in each archetype, by season. Right edge: 2025.", className="hero__fine"),
+        html.Div([html.H1("Every career, by debut year"),
+                  legend([("Hall of Famer", t.OAT, "key--bead")], "legend--dark")], className="hero__head"),
+        graph(figure=radial_fig()),
     ]),
 ])
 
@@ -617,8 +631,8 @@ eda_page = page("eda", [
     ]),
 ], [
     row(panel("QB stats over eras", graph(figure=era_grid_fig(), scroll=True),
-              note="Each dot is a QB, by debut decade. Line: decade median.", span=8),
-        panel("Which stats grew most", graph(figure=drift_fig()),
+              span=8),
+        panel("Largest Stat Changes", graph(figure=drift_fig()),
               note="Change in median, 1970s vs. 2020s debuts.", span=4)),
     cluster_hero,
     row(panel("Compare any two stats", graph("ex-scatter", height=520), title_id="ex-scatter-title",
@@ -628,9 +642,7 @@ eda_page = page("eda", [
                         control("Show", seg("ex-show", SHOW_OPTIONS, "all"), "control--auto")])),
     row(panel("Each stat by archetype", graph(figure=box_grid_fig(), scroll=True),
               note="Standardized clustering stats.", span=8),
-        panel("WCSS & Silhouette", graph(figure=choose_k_fig()),
-              note=f"K-means on 8 career stats. Silhouette {SIL_K:.3f} at k = 4. "
-                   f"Ward clustering agrees on {WARD['agree']} of {WARD['n']}.", span=4)),
+        panel("WCSS & Silhouette", graph(figure=choose_k_fig()), span=4)),
     row(*[arch_card(a) for a in ARCHS]),
     row(panel("Archetype mix", graph("mix", height=380), span=6,
               controls=[dropdown("mix-by", "debut_era",
@@ -646,7 +658,7 @@ eda_page = page("eda", [
 # --------------------------------------------------------------------------
 _rng = np.random.default_rng(7)
 TRAIN = TRAIN.assign(jit=_rng.uniform(-1, 1, len(TRAIN)))
-OV_TEST = TEST[(TEST["y"] == 1) | (TEST["p"] >= 0.01)]
+OV_TEST = TEST[((TEST["y"] == 1) | (TEST["p"] >= 0.01)) & (TEST["name"] != "Brock Purdy")]
 
 
 def strip_fig(threshold):
@@ -706,19 +718,19 @@ model_page = page("model", [
         html.Div(className="hero__slider", children=[html.Label("Threshold", className="hero__label"),
                                                      slider("cv-thr", THRESH_CV)]),
         html.Div(id="cv-metrics", className="hero__stats hero__stats--3"),
-        html.P(f"Logistic regression, {len(m.LOGIT_FEATURES)} stats, trained on the {N_ELIG} eligible QBs. "
-               f"Baseline accuracy {L['base_accuracy']:.3f}.", className="hero__fine"),
+        html.P(f"Ridge logistic regression, {len(m.LOGIT_FEATURES)} stats, trained on {len(TRAIN)} of the "
+               f"{N_ELIG} eligible QBs ({len(HELD)} held out). Baseline accuracy {L['base_accuracy']:.3f}.",
+               className="hero__fine"),
     ]),
     html.Div(className="hero__chart", children=[
-        html.Div([html.H1("Every eligible QB, scored"),
+        html.Div([html.H1(f"{len(TRAIN)} training QBs, scored"),
                   legend([("Hall of Fame", t.PINK_L), ("Not inducted", t.OAT_SOFT)], "legend--dark")],
                  className="hero__head"),
         graph("cv-strip", height=390),
     ]),
 ], [
-    row(panel("Confusion matrix", graph("cv-cm", height=330), span=4),
-        panel("ROC curve", graph("cv-roc", height=330), span=4),
-        panel("Biggest misses", html.Div(id="cv-disagree", className="misses"), span=4)),
+    row(panel("Confusion matrix", graph("cv-cm", height=330), span=6),
+        panel("Biggest misses", html.Div(id="cv-disagree", className="misses"), span=6)),
     row(panel("What the model weighs", graph("coef", height=420), note="Log-odds per standard deviation.", span=7,
               controls=[dropdown("coef-n", 15, [{"label": f"Top {n}", "value": n} for n in (10, 15, 25)])]),
         panel("Next in line", html.Div([legend([("On our list", t.PINK_D), ("Not on our list", t.TAUPE)]),
@@ -747,7 +759,8 @@ SIM_GROUPS = [
                   ("po_yds", "Yards"), ("po_td", "TDs"), ("po_int", "INTs"), ("sb_appearances", "Super Bowls"),
                   ("sb_wins", "Super Bowl wins")]),
     ("Honors", [("pro_bowl", "Pro Bowls"), ("all_pro_1st", "All-Pro 1st"), ("all_pro_2nd", "All-Pro 2nd"),
-                ("ap_mvp_1st", "MVP"), ("ap_mvp_2nd", "MVP 2nd"), ("ap_mvp_3rd", "MVP 3rd"), ("ap_opoy", "OPOY")]),
+                ("ap_mvp_1st", "MVP"), ("ap_mvp_2nd", "MVP 2nd"), ("ap_mvp_3rd", "MVP 3rd"), ("ap_opoy", "OPOY"),
+                ("sb_mvp", "Super Bowl MVP")]),
 ]
 SIM_KEYS = [k for _, fields in SIM_GROUPS for k, _ in fields]
 
@@ -756,8 +769,8 @@ def games_of(r, pre):
     """Games behind a player's per-game stats. The data divides by games appeared in, which is not
     stored (a backup can play a playoff game without a decision), so recover it from a total and its
     per-game rate."""
-    for s in ("yds", "td", "int"):
-        if r[f"{pre}_{s}_per_g"] > 0:
+    for s in ("yds", "td", "int", "rush_yds", "rush_td"):
+        if r[f"{pre}_{s}_per_g"] != 0:
             return float(r[f"{pre}_{s}"] / r[f"{pre}_{s}_per_g"])
     return None
 
@@ -782,7 +795,7 @@ def per_game_den(pre, f, base):
         den = den * g / g0
     else:
         den = den + g * RATIO[pre]
-    if den == 0 and any(f[f"{pre}_{s}"] for s in ("yds", "td", "int")):
+    if den == 0 and any(f[f"{pre}_{s}"] for s in ("yds", "td", "int", "rush_yds", "rush_td")):
         den = 1.0
     return den
 
@@ -796,7 +809,7 @@ def rating(cmp_, att, yds, td, it):
 
 
 def sim_features(raw, base):
-    """Typed-in totals -> the 49 model features, with rate stats recomputed the way the dataset does."""
+    """Typed-in totals -> the model's features, with rate stats recomputed the way the dataset does."""
     f = {k: float(raw.get(k) or 0) for k in SIM_KEYS}
     f["reg_ties"] = base["reg_ties"]
     w, l_, ties = f["reg_wins"], f["reg_losses"], f["reg_ties"]
@@ -810,8 +823,12 @@ def sim_features(raw, base):
         f[f"{pre}_yds_per_att"] = yds / att if att else 0.0
         f[f"{pre}_td_int_ratio"] = td / it if it else td
         f[f"{pre}_pass_rtg"] = rating(cmp_, att, yds, td, it)
-        for s in ("td", "int", "yds"):
+        for s in ("td", "int", "yds", "rush_yds", "rush_td"):
             f[f"{pre}_{s}_per_g"] = f[f"{pre}_{s}"] / games if games else 0.0
+    seasons = f["seasons_played"]
+    for k in ("sb_wins", "sb_appearances", "ap_mvp_1st", "ap_mvp_2nd", "ap_mvp_3rd", "all_pro_1st", "all_pro_2nd",
+              "ap_opoy", "pro_bowl", "sb_mvp"):
+        f[f"{k}_per_season"] = f[k] / seasons if seasons else 0.0
     return pd.DataFrame([{k: f[k] for k in m.LOGIT_FEATURES}])
 
 
@@ -840,14 +857,15 @@ def sim_group(name, fields):
 
 lookup_page = page("lookup", [
     html.Div(className="hero__lead", children=[
-        dcc.Dropdown(sorted(df["name"]), "Josh Allen", id="lk-player", clearable=False, searchable=True,
+        dcc.Dropdown(sorted(df["name"]), None, id="lk-player", clearable=False, searchable=True,
                      className="dd-hero", placeholder="Search a quarterback"),
         html.Div(id="lk-head", className="player"),
     ]),
     html.Div(id="lk-ring", className="hero__ring"),
 ], [
-    row(panel("Against the field", html.Div(id="lk-bars", className="bars"),
-              note="Percentile among all 206 QBs. Pink mark: the median Hall of Famer.", span=7),
+    row(panel("Against the field", html.Div(id="lk-bars", className="bars"), note="Percentile among all 206 QBs.",
+              controls=legend([("Percentile", t.BLUE, "key--bar"), ("Median Hall of Famer", t.PINK_D, "key--tick")]),
+              span=7),
         panel("Most similar careers", html.Div(id="lk-similar", className="similar"),
               note="Nearest on the 8 clustering stats.", span=5)),
     row(panel("Try your own numbers", html.Div(className="sim", children=[
@@ -861,7 +879,7 @@ lookup_page = page("lookup", [
             ]),
         ]),
         html.Div([sim_group(n, f) for n, f in SIM_GROUPS], className="sim__groups"),
-    ]), note="Starts from the selected player. Change any total; rates are recomputed.")),
+    ]))),
     dcc.Store(id="sim-base"),
 ])
 
@@ -875,7 +893,6 @@ header = html.Header(className="topbar", children=html.Div(className="wrap topba
 ]))
 
 footer = html.Footer(className="footer", children=html.Div(className="wrap footer__inner", children=[
-    html.Span("DS 6021 · University of Virginia"),
     html.Span([html.A("Pro Football Reference", href="https://www.pro-football-reference.com/"), " · ",
                html.A("GitHub", href="https://github.com/jisungl/HOF-Predictor")]),
 ]))
@@ -1045,7 +1062,7 @@ def update_corr(cols):
 # Callbacks: model
 # --------------------------------------------------------------------------
 @app.callback(Output("cv-metrics", "children"), Output("cv-strip", "figure"), Output("cv-cm", "figure"),
-              Output("cv-roc", "figure"), Output("cv-disagree", "children"), Input("cv-thr", "value"))
+              Output("cv-disagree", "children"), Input("cv-thr", "value"))
 def update_cv(threshold):
     y, p = TRAIN["y"].to_numpy(), TRAIN["p"].to_numpy()
     pred = (p >= threshold).astype(int)
@@ -1053,33 +1070,13 @@ def update_cv(threshold):
                big(f"{precision_score(y, pred, zero_division=0):.3f}", "precision"),
                big(f"{recall_score(y, pred, zero_division=0):.3f}", "recall")]
 
-    fpr, tpr, _ = roc_curve(y, p)
-    tp = int(((p >= threshold) & (y == 1)).sum())
-    fp = int(((p >= threshold) & (y == 0)).sum())
-    pt = (fp / max((y == 0).sum(), 1), tp / max((y == 1).sum(), 1))
-    roc = go.Figure([
-        go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color=t.AXIS, dash="dash", width=1.2),
-                   hoverinfo="skip", showlegend=False),
-        go.Scatter(x=fpr, y=tpr, mode="lines", line=dict(color=t.BLUE, width=2.6, shape="hv"), showlegend=False,
-                   fill="tozeroy", fillcolor=t.rgba(t.BLUE, 0.08),
-                   hovertemplate="False positive rate %{x:.2f}<br>True positive rate %{y:.2f}<extra></extra>"),
-        go.Scatter(x=[pt[0]], y=[pt[1]], mode="markers", showlegend=False,
-                   marker=dict(size=14, color=t.PINK_D, line=dict(width=2.5, color=t.PANEL)),
-                   hovertemplate=f"Threshold {threshold:.2f}<br>FPR %{{x:.2f}}, TPR %{{y:.2f}}<extra></extra>"),
-    ])
-    t.base(roc, height=330, legend=False)
-    roc.update_xaxes(title_text="False positive rate", range=[-0.02, 1.02], dtick=0.25)
-    roc.update_yaxes(title_text="True positive rate", range=[-0.02, 1.04], dtick=0.25)
-
-    snubs = TRAIN[TRAIN["y"] == 0].sort_values("p", ascending=False).head(3)
-    misses = TRAIN[TRAIN["y"] == 1].sort_values("p").head(3)
+    snubs = OOS[OOS["y"] == 0].sort_values("p", ascending=False).head(3)
+    misses = OOS[OOS["y"] == 1].sort_values("p").head(3)
     rows = lambda d, cls: html.Div([html.Div([html.Span(r["name"]), html.B(pct(r["p"]))], className=f"miss {cls}")
                                     for _, r in d.iterrows()])
     disagree = [html.H3("Scored high, not inducted"), rows(snubs, "miss--snub"),
                 html.H3("Hall of Famers scored low"), rows(misses, "miss--hof")]
-    if "Warren Moon" in set(misses["name"]):
-        disagree.append(html.P("Moon's six CFL seasons are not in the data.", className="misses__note"))
-    return metrics, strip_fig(threshold), cm_fig(y, pred, ["Not inducted", "Inducted"]), roc, disagree
+    return metrics, strip_fig(threshold), cm_fig(y, pred, ["Not inducted", "Inducted"]), disagree
 
 
 @app.callback(Output("coef", "figure"), Output("coef", "style"), Input("coef-n", "value"))
@@ -1102,6 +1099,12 @@ def update_coef(n):
 @app.callback(Output("lk-head", "children"), Output("lk-ring", "children"), Output("lk-bars", "children"),
               Output("lk-similar", "children"), Input("lk-player", "value"))
 def update_lookup(name):
+    if not name:   # nothing picked yet: an empty ring and empty panels
+        ring = html.Div(className="ring ring--empty", style={"background": t.rgba("#F1EEDB", 0.14)},
+                        children=html.Div(className="ring__in"))
+        hint = lambda text: html.P(text, className="empty-hint")
+        head = [html.H1("Pick a quarterback", className="player__name player__name--empty")]
+        return head, ring, hint("Select a quarterback above."), hint("Select a quarterback above.")
     idx = df.index[df["name"] == name][0]
     r = df.loc[idx]
     eligible = r["hof_eligible"] == 1
@@ -1122,7 +1125,8 @@ def update_lookup(name):
                     children=html.Div(className="ring__in", children=[
                         html.Div(pct(p), className="ring__v"),
                         html.Div("chance of induction", className="ring__k"),
-                        html.Div("cross-validated" if eligible else "model fit on eligible QBs", className="ring__s"),
+                        html.Div({"cv": "cross-validated", "held": "held-out test set"}.get(
+                            L["source"][idx], "model fit on training QBs"), className="ring__s"),
                     ]))
 
     bars = []
@@ -1153,6 +1157,8 @@ def update_lookup(name):
 @app.callback([Output(f"sim-{k}", "value") for k in SIM_KEYS] + [Output("sim-base", "data")],
               Input("lk-player", "value"), Input("sim-reset", "n_clicks"), Input("sim-median", "n_clicks"))
 def fill_sim(name, _reset, _median):
+    if not name and ctx.triggered_id != "sim-median":
+        return [None] * len(SIM_KEYS) + [None]
     raw, base = sim_base(None if ctx.triggered_id == "sim-median" else name)
     return [int(raw[k]) if float(raw[k]).is_integer() else raw[k] for k in SIM_KEYS] + [base]
 

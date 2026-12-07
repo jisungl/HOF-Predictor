@@ -106,6 +106,9 @@ a:hover { color: var(--pink-d); }
 .legend > span { display: inline-flex; align-items: center; gap: 8px; }
 .legend--dark { color: var(--oat); }
 .key { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+.key--bar { width: 22px; height: 8px; border-radius: 999px; }
+.key--tick { width: 4px; height: 16px; border-radius: 2px; }
+.key--bead { width: 7px; height: 7px; border-radius: 50%; }
 .dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 
 /* EDA hero: three medians side by side */
@@ -123,7 +126,7 @@ a:hover { color: var(--pink-d); }
 .hero--clusters h1:first-child { font-size: clamp(44px, 4.6vw, 66px); font-weight: 900; line-height: 0.92; }
 .hero--clusters .hero__head h1 { font-size: 26px; font-weight: 800; letter-spacing: 0.04em; }
 .hero--clusters .hero__fine { padding-top: 6px; }
-.tribes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin-top: auto; padding-top: 26px; }
+.tribes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin-top: 44px; }
 .tribe { padding: 16px 0 14px; border-top: 1px solid var(--oat-line); }
 .tribe__k { display: flex; align-items: center; gap: 8px; color: var(--oat-soft); font: 700 15px/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.08em; }
 .tribe__n { margin-top: 10px; font: 900 72px/0.82 var(--display); font-variant-numeric: tabular-nums; }
@@ -221,11 +224,13 @@ a:hover { color: var(--pink-d); }
 .hero--lookup .hero__lead { gap: 0; }
 .player { margin-top: 30px; }
 .player__name { color: var(--oat) !important; font-size: clamp(60px, 7.4vw, 112px); font-weight: 900; line-height: 0.84; letter-spacing: 0; text-transform: uppercase; overflow-wrap: anywhere; }
+.player__name--empty { opacity: 0.32; }
 .player__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px 6px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--oat-line); color: var(--oat); font-size: 14px; font-weight: 600; }
 .chip--hof { background: var(--pink-l); box-shadow: none; color: var(--ink); }
 
 .hero__ring { display: flex; justify-content: center; }
+.empty-hint { color: var(--faint); font-size: 15px; padding: 8px 0; }
 .ring { position: relative; width: min(100%, 340px); aspect-ratio: 1; border-radius: 50%; transition: background 0.4s ease; }
 .ring__in { position: absolute; inset: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; background: var(--blue); text-align: center; }
 .ring__v { color: var(--oat); font: 900 82px/0.85 var(--display); font-variant-numeric: tabular-nums; }
@@ -287,7 +292,7 @@ a:hover { color: var(--pink-d); }
 
 /* ---------------------------------------------------------------- footer */
 .footer { color: var(--muted); font-size: 14px; }
-.footer__inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 4px; padding-bottom: 36px; }
+.footer__inner { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 24px; padding-top: 4px; padding-bottom: 36px; }
 .footer a { color: var(--blue); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -344,6 +349,7 @@ a:hover { color: var(--pink-d); }
   .duel__a { font-size: 46px; }
   .duel__b { font-size: 32px; }
   .tribe__n { font-size: 56px; }
+  .hero--clusters .hero__chart .graph { height: 420px !important; }
   .hero--clusters h1:first-child { font-size: 44px; }
   .player__name { font-size: 54px; }
   .ring { width: min(100%, 280px); }

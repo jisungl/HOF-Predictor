@@ -14,11 +14,12 @@ from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, silhouette_score
-from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "post" / "qb_careers.csv"
+# qb_careers.csv plus per-season award rates (same 206 rows); the final logistic model reads this file
+DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "post" / "qb_careers_rates.csv"
 
 
 def load_data() -> pd.DataFrame:
@@ -79,53 +80,65 @@ def ward_check(z: pd.DataFrame, archetype: pd.Series) -> dict:
 # --------------------------------------------------------------------------
 # Logistic regression (models/logistic_model.ipynb)
 # --------------------------------------------------------------------------
+# Final model of models/logistic_model.ipynb (model2): ridge logistic regression (sklearn default C = 1) on
+# every numeric feature below, standardized, trained on an 80% stratified split of the eligible QBs.
 LOGIT_FEATURES = [
-    "reg_wins", "reg_losses", "reg_ties", "reg_win_pct", "po_wins", "po_losses", "po_win_pct",
-    "sb_wins", "sb_appearances", "reg_pass_rtg", "reg_cmp", "reg_att", "reg_cmp_pct", "reg_td",
-    "reg_int", "reg_td_int_ratio", "reg_yds", "reg_td_per_g", "reg_int_per_g", "reg_yds_per_g",
-    "reg_yds_per_att", "reg_rush_yds", "reg_rush_td", "po_pass_rtg", "po_cmp", "po_att",
-    "po_cmp_pct", "po_td", "po_int", "po_td_int_ratio", "po_yds", "po_td_per_g", "po_int_per_g",
-    "po_yds_per_g", "po_yds_per_att", "po_rush_yds", "po_rush_td", "games_played", "reg_starts",
-    "seasons_played", "sacks", "fumbles", "ap_mvp_1st", "ap_mvp_2nd", "ap_mvp_3rd", "all_pro_1st",
-    "all_pro_2nd", "ap_opoy", "pro_bowl",
+    "reg_wins", "reg_losses", "reg_ties", "reg_win_pct", "po_wins", "po_losses", "po_win_pct", "sb_wins",
+    "sb_wins_per_season", "sb_appearances", "sb_appearances_per_season", "reg_pass_rtg", "reg_cmp", "reg_att",
+    "reg_cmp_pct", "reg_td", "reg_int", "reg_td_int_ratio", "reg_yds", "reg_td_per_g", "reg_int_per_g",
+    "reg_yds_per_g", "reg_yds_per_att", "reg_rush_yds", "reg_rush_yds_per_g", "reg_rush_td", "reg_rush_td_per_g",
+    "po_pass_rtg", "po_cmp", "po_att", "po_cmp_pct", "po_td", "po_int", "po_td_int_ratio", "po_yds",
+    "po_td_per_g", "po_int_per_g", "po_yds_per_g", "po_yds_per_att", "po_rush_yds", "po_rush_yds_per_g",
+    "po_rush_td", "po_rush_td_per_g", "sacks", "fumbles", "ap_mvp_1st", "ap_mvp_1st_per_season", "ap_mvp_2nd",
+    "ap_mvp_2nd_per_season", "ap_mvp_3rd", "ap_mvp_3rd_per_season", "all_pro_1st", "all_pro_1st_per_season",
+    "all_pro_2nd", "all_pro_2nd_per_season", "ap_opoy", "ap_opoy_per_season", "pro_bowl", "pro_bowl_per_season",
+    "sb_mvp", "sb_mvp_per_season",
 ]
-# Team's estimate of which not-yet-eligible QBs will make it (debatable: Hurts, Goff, Flacco)
+THRESHOLD = 0.3   # the notebook's classification threshold for the final model
+# Team's estimate of which not-yet-eligible QBs will make it (Brock Purdy removed, as in the notebook)
 EST_HOF = ["Josh Allen", "Tom Brady", "Joe Burrow", "Lamar Jackson", "Patrick Mahomes",
-           "Brock Purdy", "Philip Rivers", "Aaron Rodgers", "Ben Roethlisberger",
+           "Philip Rivers", "Aaron Rodgers", "Ben Roethlisberger",
            "Matt Ryan", "Matthew Stafford", "Russell Wilson"]
 
 
 def run_logistic(df: pd.DataFrame) -> dict:
     qbs = df.fillna(0)
-    train = qbs[qbs["hof_eligible"] == 1].copy()
-    test = qbs[qbs["hof_eligible"] == 0].copy()
-    y_train = train["hof"]
-    y_test = test["name"].isin(EST_HOF).astype(int)
+    eligible = qbs[qbs["hof_eligible"] == 1].copy()
+    future = qbs[qbs["hof_eligible"] == 0].copy()
+    X_train, X_held, y_train, y_held = train_test_split(
+        eligible.drop(columns=["hof"]), eligible["hof"], test_size=0.2, stratify=eligible["hof"], random_state=113)
+    y_future = future["name"].isin(EST_HOF).astype(int)
 
     model = Pipeline([
         ("preprocess", ColumnTransformer([("numeric", StandardScaler(), LOGIT_FEATURES)])),
         ("model", LogisticRegression()),
     ])
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-    p_cv = cross_val_predict(model, train, y_train, cv=cv, method="predict_proba")[:, 1]
+    p_cv = cross_val_predict(model, X_train, y_train, cv=cv, method="predict_proba")[:, 1]
 
-    model.fit(train, y_train)
-    p_test = model.predict_proba(test)[:, 1]
+    model.fit(X_train, y_train)
+    p_held = model.predict_proba(X_held)[:, 1]
+    p_future = model.predict_proba(future)[:, 1]
 
     base_rate = y_train.mean()
     coefs = pd.Series(model.named_steps["model"].coef_[0], index=LOGIT_FEATURES)
 
     proba = pd.Series(np.nan, index=df.index)
-    proba[train.index] = p_cv
-    proba[test.index] = p_test
+    proba[X_train.index] = p_cv
+    proba[X_held.index] = p_held
+    proba[future.index] = p_future
+    source = pd.Series("future", index=df.index)
+    source[X_train.index] = "cv"
+    source[X_held.index] = "held"
 
     return {
-        "y_train": y_train, "p_cv": p_cv,
-        "y_test": y_test, "p_test": p_test,
-        "train_idx": train.index, "test_idx": test.index,
-        "proba": proba,  # out-of-fold P(HOF) for eligible QBs, model P(HOF) for the rest
+        "y_train": y_train, "p_cv": p_cv, "train_idx": X_train.index,          # 5-fold CV on the training QBs
+        "y_held": y_held, "p_held": p_held, "held_idx": X_held.index,          # held-out eligible QBs
+        "y_test": y_future, "p_test": p_future, "test_idx": future.index,      # not yet eligible
+        "proba": proba,    # out-of-sample P(HOF) for every eligible QB, model P(HOF) for the rest
+        "source": source,  # which of the three a QB's probability comes from
         "coefs": coefs,
-        "model": model,  # fit on all eligible QBs; scores typed-in stat lines on the lookup tab
+        "model": model,    # fit on the training QBs; scores typed-in stat lines on the lookup tab
         "base_rate": base_rate,
         "base_accuracy": 1 - base_rate,
         "base_log_loss": log_loss(y_train, np.full(len(y_train), base_rate)),
