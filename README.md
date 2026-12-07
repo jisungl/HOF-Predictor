@@ -118,7 +118,37 @@ After both stages, we verified that there is one row per quarterback (206 total)
 
 
 ## 4. EDA
+We explored three main questions throughout our project:
+1. **What Separates Hall of Famers?**
+As a basis for our model, we compared the median HOF QB with the median eligible QB who was not inducted. Each bar shows the median of the group among all 206 QBs.
+![alt text](figures/eda/q1_hof_vs_nonhof.png)
+The median HOF ranks in the top 10-15% in almost every stat, while the median non-HOF QB is below the 50th percentile for all of them. The clearest gaps are in awards and postseason success, as the median HOF has 2.5 Super Bowl appearances, 7.5 Pro Bowls and 1 MVP, while the median non-HOF has just half a Pro Bowl.
 
+    We also found it interesting while modeling that one of the consistently highly telling features was playoff interceptions.
+![alt text](figures/eda/q1_top10_playoff_ints.png)
+Although interceptions is a stat QBs want to avoid, having a high number of interceptions means that a QB has been to the playoffs on many occasions, played in many playoff games, and had enough success to even have the chance to throw a high number of interceptions.
+
+    Also surprising was the Pro Bowl award being the highest predictive feature of all the awards. Compared to other awards, players with the highest number of Pro Bowls, who are shown below, were often picked to be in the HOF.
+![alt text](figures/eda/q1_top10_pro_bowls.png)
+
+
+2. **How do Quarterback Stats change over Time/Eras?**
+One of the issues we foresaw when starting the project was that there is a slight disconnect between what we can reasonably model and the reality of HOF inductions. QB play improves throughout the years decade by decade. We often say that the game has "changed," as as a result, the stats for more recent quarterbacks are significantly better than those of older generations. Since our model trains on eligible quarterbacks only, the recent, and mostly non-eligible quarterbacks, would not have their stats properly reviewed by the models.
+
+    We checked whether stats are comparable across eras by looking at the median QB in each debut decade
+![alt text](figures/eda/q2_median_qb_by_decade.png)
+![alt text](figures/eda/q2_era_change.png)
+Passing has changed drastically over the years. From the 1970s debuts to the 2020s debuts, the median passer rating rose 31%, yards increased 46%, and TD/INT ratio rose 164%, while interception rate dropped by over half. Although yards per attempt looks to have changed minimally, a small change in yards per attempt is actually a much larger difference that it seems in football. A 1970s HOF QB can therefore have a lower passer rating than a modern backup, so just efficiency stats can favor recent quarterbacks. This is one of the reasons we leaned on awards and rate stats in our models more than we initially expected.
+
+3. **How does the Clustering Model Separate QBs**
+The later section on Unsupervised Learning speaks on the modeling logistics of clustering, but we utilized clustering as a method of EDA, so we included this portion.
+
+      Using the four archetypes from our K-means model (Section 6), we looked at how stats differ between the four main archetypes of QBs.
+![alt text](figures/eda/q3_stats_by_archetype.png)
+Each archetype stands out on different stats. The Elite QBs are far above everyone else in terms of Pro Bowls, playoff wins, and Super Bowl appearances, and also have the longest careers. Dual threats, who run the ball a lot, stand out on their rushing metrics, and are otherwise pretty spread out on average. Starters are slightly above average across the board, and short-term starters are below average in everything. 
+
+    ![alt text](figures/eda/q3_archetype_mix_by_era.png)
+The archetype distribution has shifted over time. Short-term starters made up 73% of the 1970s debuts but only 14% of 2020s, while dual-threats went from 0 in the 1970s to about 30% in the 2010s and 2020s, reflecting the rise of mobile quarterbacks. The 2020s have no elite QBs yet, since those careers have yet to been active long enough to stand out.
 
 
 ## 5. Logistic Regression
@@ -178,3 +208,7 @@ As a check, we also ran a Ward hierarchical clustering, which agreed with K-mean
     We primarily used the tools to help us better understand course concepts, understand how to use different functions (such as `precision_score`, `recall_score`, etc.), and debug the code. AI was used to generate code as well, namely for helping with building logistic models with weighted class (what parameter to use), creating the new `HOF` column in the non-eligible dataframe with the labels we created, calculating the VIF values, and creating a table of the coef values for each feature from the model. To test the code, some parts we could check by simply outputting the result and seeing if they matched what we expect, such as the `HOF` column for example. For the table of coefficients, we could compare it directly to the coefficients output by sklearn. For the VIF values, we made a correlation matrix to verify the VIFs should be as high as they were. For the weighted classes, we were able to check the documentation for the `LogisticRegression` function to verify the `class_weights='balanced'` parameter did what we expected it to.
 
 - `models/clustering.ipynb`
+We used AI to help write the code for choosing K (running K-means from 1-10 and compare scores), the Ward hierarchical clustering check, and the plots for the radar charts, the each-stat-by-arch box plots, and the mixed bar charts. The K-means and Ward setup, the cluster numbering function, and the silhouette plot were adapted from the in-class notebooks. We verified that the cluster assignment s are reproducible and that every QB is assigned to exactly one cluster. We spot checked some QB's stats against their archetypes. Ward's WCSS was calculated by hand since sklearn doesnt provide it, and we checked that it was higher than K-means' WCSS, which we expected since K-means minimizes WCSS. We checked that the rader percentiles are all between 0-100 and the archetypes shares add up to 100% each, and the group sizes add up to 206.
+
+- EDA/eda.ipynb
+We used AI to help write the code for the HOF vs non-HOF percentile chart and the two era charts. For the HOF comparisons, we checked that only the 150 eligibles were used, and checked the group medians against the data. For the era charts, we checked the plotted medians against the printed table of medians by decade, and recalculated the % changed by hand.
