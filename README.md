@@ -1,7 +1,7 @@
 https://docs.google.com/presentation/d/1YakuHUCAEEdFcC5Tlin45qdYbVPo4qUg/edit?usp=sharing&ouid=116106829182719766832&rtpof=true&sd=true
 
 
-## 1. Problem Selection
+## 1. Introduction and Problem Selection
 
 The Pro Football Hall of Fame is the highest individual honor in American Football. Acceptance depends on a selection committee, and because it 
 is subjective, it is a highly debated topic in football. The media and fans argue year by year over whether someone's career is worthy of the Hall of Fame. We claim that this decision is largely dependent on data. Using a quarterback's statistics and accolades, we aim to predict with binary classification how likely he is to be inducted. Given that Quarterback is the position with the most complete statistics and the most attention, we found this a natural place to start. 
